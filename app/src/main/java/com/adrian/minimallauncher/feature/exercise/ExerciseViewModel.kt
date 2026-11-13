@@ -89,6 +89,17 @@ class ExerciseViewModel(application: Application) : AndroidViewModel(application
     val bodyMetrics: StateFlow<List<BodyMetricRecord>> = personal.bodyMetrics.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val settings: StateFlow<ModuleSettings> = settingsRepository.moduleSettings.stateIn(viewModelScope, SharingStarted.Eagerly, ModuleSettings())
 
+    val library = combine(db.guidedExercise().library(), db.guidedExercise().plans()) { rows, plans ->
+        mergeLibrary(exercisesFromPlans(plans) + rows.mapNotNull { decodeLibraryExercise(it.payload) })
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, defaultLibrary())
+
+    val history = dao.history().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    suspend fun saveLibraryExercise(exercise: CatalogExercise): Boolean = runCatching {
+        require(validLibraryExercise(exercise))
+        db.guidedExercise().put(GuidedExerciseRecord("exercise:${exercise.id}", encodeLibraryExercise(exercise), System.currentTimeMillis()))
+    }.isSuccess
+
     fun logSet(exercise: PlanExercise, weightKg: Float, reps: Int) {
         val current = day.value
         val index = current.sets[exercise.id].orEmpty().size

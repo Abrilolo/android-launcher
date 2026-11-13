@@ -85,14 +85,18 @@ import com.adrian.minimallauncher.data.HomePage
 import com.adrian.minimallauncher.data.HomePages
 import com.adrian.minimallauncher.data.PageKind
 import com.adrian.minimallauncher.data.WidgetStackConfig
-import com.adrian.minimallauncher.data.catalogSizesFor
 import com.adrian.minimallauncher.data.defaultBgAlpha
+import com.adrian.minimallauncher.data.sizesFor
 import com.adrian.minimallauncher.feature.CardFill
 import com.adrian.minimallauncher.feature.CardLine
 import com.adrian.minimallauncher.feature.ModuleHeader
 import com.adrian.minimallauncher.feature.SearchField
 import com.adrian.minimallauncher.feature.SmallLabel
+import com.adrian.minimallauncher.feature.ai.AI_STRIP
+import com.adrian.minimallauncher.feature.ai.AiApp
 import com.adrian.minimallauncher.feature.ai.LocalAiReplay
+import com.adrian.minimallauncher.feature.exercise.ExerciseWidgets
+import com.adrian.minimallauncher.feature.finance.FinanceWidgets
 import com.adrian.minimallauncher.ui.components.GearLineIcon
 import com.adrian.minimallauncher.ui.components.WIDGET_LABELS
 import com.adrian.minimallauncher.ui.components.WidgetContent
@@ -321,10 +325,17 @@ fun HomePagesHost(
             }
         }
         catalogTarget?.let { target ->
+            val targetStack = target.stackId?.let { id -> layouts[target.pageId].orEmpty().firstOrNull { it.id == id } }
+            val stackSize = targetStack?.let {
+                val w = (if (it.w > 0) it.w else if (it.span >= 2) 4 else 2).coerceIn(1, GRID_COLUMNS)
+                val h = (if (it.h > 0) it.h else if (it.span >= 2 && it.widgetIds == listOf("notes")) 1 else 2).coerceIn(1, 3)
+                GridSize(w, h)
+            }
             WidgetCatalog(
                 data = data,
                 now = now,
                 addingToStack = target.stackId != null,
+                stackSize = stackSize,
                 // While a widget is carried the catalog stays composed (it owns the drag) but is invisible.
                 hidden = carry != null,
                 onAdd = { widgetId, size ->
@@ -612,15 +623,88 @@ private fun TrashIcon(modifier: Modifier = Modifier) {
     }
 }
 
+private data class CatalogSubmodule(val widgetId: String, val label: String)
+private data class CatalogModule(val id: String, val label: String, val submodules: List<CatalogSubmodule>)
+
+/** Main modules shown in the widget catalog, each grouping its submodule widgets. */
+private val CATALOG_MODULES = listOf(
+    CatalogModule(
+        id = "ai",
+        label = "Asistentes IA",
+        submodules = listOf(
+            CatalogSubmodule(AI_STRIP, "Todos"),
+            CatalogSubmodule(AiApp.CLAUDE.widgetId, AiApp.CLAUDE.label),
+            CatalogSubmodule(AiApp.CHATGPT.widgetId, AiApp.CHATGPT.label),
+            CatalogSubmodule(AiApp.GEMINI.widgetId, AiApp.GEMINI.label),
+        ),
+    ),
+    CatalogModule(
+        id = "vault",
+        label = "Bancos",
+        submodules = listOf(CatalogSubmodule("vault", "Bancos")),
+    ),
+    CatalogModule(
+        id = "diet",
+        label = "Dieta",
+        submodules = listOf(
+            CatalogSubmodule("diet", "Comidas"),
+            CatalogSubmodule("water", "Agua"),
+        ),
+    ),
+    CatalogModule(
+        id = "exercise",
+        label = "Ejercicio",
+        submodules = listOf(
+            CatalogSubmodule(ExerciseWidgets.TODAY, "Hoy"),
+            CatalogSubmodule(ExerciseWidgets.STREAK, "Constancia"),
+            CatalogSubmodule(ExerciseWidgets.WEEK, "Semana"),
+        ),
+    ),
+    CatalogModule(
+        id = "finance",
+        label = "Finanzas",
+        submodules = listOf(
+            CatalogSubmodule(FinanceWidgets.TODAY, "Disponible"),
+            CatalogSubmodule(FinanceWidgets.WEEK, "Semana y mes"),
+            CatalogSubmodule(FinanceWidgets.BUDGET, "Presupuesto"),
+            CatalogSubmodule(FinanceWidgets.PAYMENTS, "Pagos"),
+            CatalogSubmodule(FinanceWidgets.GOAL, "Meta"),
+            CatalogSubmodule(FinanceWidgets.BAG, "Bolsa"),
+            CatalogSubmodule(FinanceWidgets.OWED, "Por cobrar"),
+        ),
+    ),
+    CatalogModule(
+        id = "notes",
+        label = "Notas",
+        submodules = listOf(CatalogSubmodule("notes", "Nota Fijada")),
+    ),
+    CatalogModule(
+        id = "clock",
+        label = "Reloj",
+        submodules = listOf(
+            CatalogSubmodule("clock", "Reloj"),
+            CatalogSubmodule("alarms", "Alarma"),
+            CatalogSubmodule("world", "Reloj Mundial"),
+        ),
+    ),
+    CatalogModule(
+        id = "routine",
+        label = "Rutinas",
+        submodules = listOf(CatalogSubmodule("routine", "Rutinas")),
+    ),
+)
+
 /**
- * Widget catalog: search, widgets in alphabetical order with how many layouts each has, and an
- * accordion with a live preview of every layout. Tapping a layout selects it; AÑADIR places it.
+ * Widget catalog: search, main modules in alphabetical order; tapping a module expands its submodules
+ * (or its layouts directly when it only has one widget), and tapping a submodule shows its live previews.
+ * Tapping a layout selects it; AÑADIR places it.
  */
 @Composable
 private fun WidgetCatalog(
     data: HomeData,
     now: LocalDateTime,
     addingToStack: Boolean,
+    stackSize: GridSize?,
     hidden: Boolean,
     onAdd: (widgetId: String, size: GridSize) -> Unit,
     onPick: (widgetId: String, size: GridSize, window: Offset) -> Unit,
@@ -631,17 +715,84 @@ private fun WidgetCatalog(
 ) {
     BackHandler(onBack = onClose)
     var query by rememberSaveable { mutableStateOf("") }
-    var openId by rememberSaveable { mutableStateOf<String?>(null) }
+    var openModuleId by rememberSaveable { mutableStateOf<String?>(null) }
+    var openWidgetId by rememberSaveable { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<Pair<String, GridSize>?>(null) }
-    val widgets = WIDGET_IDS
-        .map { it to (WIDGET_LABELS[it] ?: it) }
-        .filter { (_, label) -> label.contains(query.trim(), ignoreCase = true) }
-        .sortedBy { (_, label) -> label.lowercase() }
+    val trimmed = query.trim()
+    val isSearching = trimmed.isNotEmpty()
+    val modules = remember(trimmed) {
+        if (!isSearching) {
+            CATALOG_MODULES.sortedBy { it.label.lowercase() }
+        } else {
+            CATALOG_MODULES.mapNotNull { module ->
+                val moduleMatches = module.label.contains(trimmed, ignoreCase = true)
+                val matchingSubs = if (moduleMatches) {
+                    module.submodules
+                } else {
+                    module.submodules.filter { it.label.contains(trimmed, ignoreCase = true) }
+                }
+                if (matchingSubs.isEmpty()) null else module.copy(submodules = matchingSubs)
+            }.sortedBy { it.label.lowercase() }
+        }
+    }
     val latestAdd by rememberUpdatedState(onAdd)
     val latestPick by rememberUpdatedState(onPick)
     val latestCarry by rememberUpdatedState(onCarry)
     val latestDrop by rememberUpdatedState(onDrop)
     val latestCancel by rememberUpdatedState(onCancel)
+
+    fun sizesOf(widgetId: String): List<GridSize> =
+        if (addingToStack) listOf(stackSize ?: sizesFor(widgetId).first()) else sizesFor(widgetId)
+
+    @Composable
+    fun LayoutPreviews(widgetId: String, sizes: List<GridSize>) {
+        Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            sizes.forEach { size ->
+                val isSelected = selected == (widgetId to size)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, if (isSelected) MaterialTheme.colorScheme.onSurface else Color.Transparent, RoundedCornerShape(30.dp))
+                        .padding(4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    // Same proportions as on the page: w of 4 columns, h rows of GRID_CELL_HEIGHT.
+                    var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                    val bg = defaultBgAlpha(listOf(widgetId))
+                    Box(
+                        Modifier
+                            .fillMaxWidth(size.w / GRID_COLUMNS.toFloat())
+                            .height(GRID_CELL_HEIGHT * size.h + GRID_GAP * (size.h - 1))
+                            .widgetCard(bg)
+                            .onGloballyPositioned { coords = it },
+                    ) {
+                        WidgetContent(widgetId, data, now, {}, {}, padded = bg > 0f)
+                        // Live preview under a cover: a tap selects the layout; holding it picks the widget
+                        // up to drop it on a page (not when joining a stack, which already has its place).
+                        Box(
+                            Modifier
+                                .matchParentSize()
+                                .pointerInput(widgetId, size) { detectTapGestures(onTap = { selected = widgetId to size }) }
+                                .then(
+                                    if (addingToStack) Modifier else Modifier.pointerInput(widgetId, size) {
+                                        detectDragGesturesAfterLongPress(
+                                            onDragStart = { at -> coords?.let { latestPick(widgetId, size, it.localToWindow(at)) } },
+                                            onDragEnd = { latestDrop() },
+                                            onDragCancel = { latestCancel() },
+                                        ) { change, amount ->
+                                            change.consume()
+                                            latestCarry(amount)
+                                        }
+                                    },
+                                ),
+                        )
+                    }
+                    SmallLabel(size.label, color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
 
     Column(
         Modifier
@@ -654,61 +805,68 @@ private fun WidgetCatalog(
         ModuleHeader(if (addingToStack) "AGREGAR A LA PILA" else "WIDGETS", onClose, Modifier.padding(top = 8.dp))
         SearchField(query, { query = it }, Modifier.fillMaxWidth().padding(vertical = 8.dp))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            widgets.forEach { (id, label) ->
-                // Joining a stack takes the stack's size, so there is only one layout to pick.
-                val sizes = if (addingToStack) catalogSizesFor(id).take(1) else catalogSizesFor(id)
+            modules.forEach { module ->
+                val isSingle = module.submodules.size == 1 && !isSearching
+                val moduleExpanded = openModuleId == module.id || isSearching
+                val singleSub = module.submodules.first()
+                val singleSizes = if (isSingle) sizesOf(singleSub.widgetId) else emptyList()
+
                 Row(
-                    Modifier.fillMaxWidth().clickable(role = Role.Button) { openId = if (openId == id) null else id }.padding(vertical = 16.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.Button) {
+                            if (openModuleId == module.id) {
+                                openModuleId = null
+                                openWidgetId = null
+                            } else {
+                                openModuleId = module.id
+                                openWidgetId = if (isSingle) singleSub.widgetId else null
+                            }
+                        }
+                        .padding(vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                    SmallLabel("${sizes.size}")
-                    SmallLabel(if (openId == id) "  ▾" else "  ▸")
+                    Text(module.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    SmallLabel(if (isSingle) "${singleSizes.size}" else "${module.submodules.size}")
+                    SmallLabel(if (moduleExpanded) "  ▾" else "  ▸")
                 }
-                AnimatedVisibility(openId == id) {
-                    Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        sizes.forEach { size ->
-                            val isSelected = selected == (id to size)
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .border(1.dp, if (isSelected) MaterialTheme.colorScheme.onSurface else Color.Transparent, RoundedCornerShape(30.dp))
-                                    .padding(4.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                // Same proportions as on the page: w of 4 columns, h rows of GRID_CELL_HEIGHT.
-                                var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                                val bg = defaultBgAlpha(listOf(id))
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth(size.w / GRID_COLUMNS.toFloat())
-                                        .height(GRID_CELL_HEIGHT * size.h + GRID_GAP * (size.h - 1))
-                                        .widgetCard(bg)
-                                        .onGloballyPositioned { coords = it },
-                                ) {
-                                    WidgetContent(id, data, now, {}, {}, padded = bg > 0f)
-                                    // Live preview under a cover: a tap selects the layout; holding it picks the widget
-                                    // up to drop it on a page (not when joining a stack, which already has its place).
-                                    Box(
-                                        Modifier
-                                            .matchParentSize()
-                                            .pointerInput(id, size) { detectTapGestures(onTap = { selected = id to size }) }
-                                            .then(
-                                                if (addingToStack) Modifier else Modifier.pointerInput(id, size) {
-                                                    detectDragGesturesAfterLongPress(
-                                                        onDragStart = { at -> coords?.let { latestPick(id, size, it.localToWindow(at)) } },
-                                                        onDragEnd = { latestDrop() },
-                                                        onDragCancel = { latestCancel() },
-                                                    ) { change, amount ->
-                                                        change.consume()
-                                                        latestCarry(amount)
-                                                    }
-                                                },
-                                            ),
-                                    )
+
+                AnimatedVisibility(moduleExpanded) {
+                    if (isSingle) {
+                        LayoutPreviews(singleSub.widgetId, singleSizes)
+                    } else {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, bottom = 8.dp),
+                        ) {
+                            module.submodules.forEachIndexed { index, sub ->
+                                val sizes = sizesOf(sub.widgetId)
+                                val subExpanded = openWidgetId == sub.widgetId
+                                if (index > 0) {
+                                    Box(Modifier.fillMaxWidth().height(1.dp).background(CardLine.copy(alpha = 0.5f)))
                                 }
-                                SmallLabel(size.label, color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable(role = Role.Button) {
+                                            openWidgetId = if (subExpanded) null else sub.widgetId
+                                        }
+                                        .padding(vertical = 13.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        sub.label,
+                                        Modifier.weight(1f),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (subExpanded) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    SmallLabel("${sizes.size}")
+                                    SmallLabel(if (subExpanded) "  ▾" else "  ▸")
+                                }
+                                AnimatedVisibility(subExpanded) {
+                                    LayoutPreviews(sub.widgetId, sizes)
+                                }
                             }
                         }
                     }

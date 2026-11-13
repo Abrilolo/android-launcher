@@ -35,6 +35,9 @@ interface ExerciseDao {
     @Query("SELECT COUNT(*) FROM set_logs WHERE date = :date")
     suspend fun countOn(date: String): Int
 
+    @Query("SELECT * FROM set_logs ORDER BY date, setIndex")
+    fun history(): Flow<List<SetLog>>
+
     @Insert
     suspend fun insert(log: SetLog)
 

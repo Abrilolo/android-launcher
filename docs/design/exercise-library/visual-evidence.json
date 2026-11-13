@@ -1,0 +1,99 @@
+{
+  "schemaVersion": "uizze.visual-evidence.v1",
+  "scope": "Exercise library, persisted regional targets and isolated muscle zoom",
+  "platform": "android",
+  "comparison": "target",
+  "sources": [
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\exercise\\ExerciseLibrary.kt",
+      "sha256": "2531bf1e897c910cd311037470ff28d7c05129903c3f4b895fc15473dc16a611"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\exercise\\ExerciseLibraryData.kt",
+      "sha256": "390f1f124be454ba798dbe73a2d10ac8058cfd8cfd445b5d9e9325f9da7e044c"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\exercise\\MuscleZoom.kt",
+      "sha256": "09fe1decc7175903bb8f5e270bb410c78cf7cd183654ad88b62f2c05d27a7464"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\exercise\\MuscleMap.kt",
+      "sha256": "a9183d420effe41e9d33509075d0fb1f07d5186a68002df01ae9d52d69585732"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\exercise\\ExerciseScreen.kt",
+      "sha256": "ca8fa3407d7b70b32e4fe049632cddd8194dba62bd17bddbd2ccb18fbd0e240b"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\exercise\\ExerciseRoutine.kt",
+      "sha256": "8ac550ce8e35e2d94ff60ada50fa919a0ae4890961a4d0eea870a7cb8e131b27"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\exercise\\ExerciseViewModel.kt",
+      "sha256": "4a627f12870f93c0ff86d4ac7f9bb78ef4e1b68abbd9ddf36862516b05f7755a"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\exercise\\ExerciseData.kt",
+      "sha256": "89cd3db14683231e23eaa1294d7c1587b8e14690404036a5b196d49eadb4d4b7"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\exercise\\GuidedExerciseData.kt",
+      "sha256": "16db65516b5653ca9a68804331a6fe4bc58195694a5a85662fb1c7529c724479"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\exercise\\RoutinePlans.kt",
+      "sha256": "fd051a46f8faa77264409022ae68a8e88091156d22e0e842189494ae2c889145"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\exercise\\ExercisePlan.kt",
+      "sha256": "2c37bddf74e41ef1cba3010bde927acb27ee2cddf00fa61106aae2e579449232"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\finance\\FinanceUi.kt",
+      "sha256": "2e5d3769042694fa6eaeabcd7670890564950095c3249339369ace361ac234b3"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\ui\\LauncherScreen.kt",
+      "sha256": "71b68d46bd87b1364631cb3f45dfcc53dfe714585143bf9639adfbd8b583fd44"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\ui\\components\\StrokeIcon.kt",
+      "sha256": "d4cd8569deff1021888a416b61601860d8601857fcac3affb2ce48b641b065a6"
+    }
+  ],
+  "requiredChecks": [
+    {
+      "id": "native-library-flow",
+      "kind": "interaction"
+    },
+    {
+      "id": "zoom-hit-testing",
+      "kind": "interaction"
+    }
+  ],
+  "checks": [
+    {
+      "id": "compile-tests",
+      "status": "pass",
+      "observed": "assembleDebug and testDebugUnitTest succeeded: 96 tests, zero failures/errors. Includes custom catalog merge, target cycling, validation and routine snapshots."
+    },
+    {
+      "id": "install",
+      "status": "pass",
+      "observed": "adb install -r succeeded, preserving existing application data."
+    },
+    {
+      "id": "native-library-flow",
+      "status": "blocked",
+      "observed": "Application opened, but navigation reached system UI rather than the requested screen. Stopped interaction to avoid interfering with phone use; no visual pass claimed."
+    },
+    {
+      "id": "zoom-hit-testing",
+      "status": "blocked",
+      "observed": "Pinch, pan and zoomed muscle picking have not been exercised on the device."
+    }
+  ],
+  "unresolved": [
+    "Native library, editor, keyboard and zoom interaction verification remain pending."
+  ]
+}

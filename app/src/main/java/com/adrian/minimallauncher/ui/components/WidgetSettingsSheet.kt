@@ -83,7 +83,8 @@ fun WidgetSettingsSheet(
                 SmallLabel(title, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
 
                 // Preview at the widget's own proportions, over the page's black.
-                val rows = stack.h.coerceIn(1, 3)
+                val cols = (if (stack.w > 0) stack.w else if (stack.span >= 2) 4 else 2).coerceIn(1, GRID_COLUMNS)
+                val rows = (if (stack.h > 0) stack.h else if (stack.span >= 2 && stack.widgetIds == listOf("notes")) 1 else 2).coerceIn(1, 3)
                 Box(
                     Modifier
                         .fillMaxWidth()
@@ -93,7 +94,7 @@ fun WidgetSettingsSheet(
                 ) {
                     Box(
                         Modifier
-                            .fillMaxWidth(stack.w.coerceIn(1, GRID_COLUMNS) / GRID_COLUMNS.toFloat())
+                            .fillMaxWidth(cols / GRID_COLUMNS.toFloat())
                             .height(GRID_CELL_HEIGHT * rows + GRID_GAP * (rows - 1))
                             .widgetCard(alpha),
                     ) {

@@ -98,6 +98,8 @@ internal fun RoutineView(
     started: Boolean,
     done: Boolean,
     savedOnlyForDay: Boolean,
+    library: List<CatalogExercise> = defaultLibrary(),
+    onSaveLibrary: suspend (CatalogExercise) -> Boolean,
     onSave: (RoutineDraft, Boolean) -> Unit,
     onStart: () -> Unit,
     onOpenMap: (List<RoutineItem>) -> Unit,
@@ -112,19 +114,23 @@ internal fun RoutineView(
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
+    var creating by rememberSaveable { mutableStateOf(false) }
+    if (creating) {
+        LibraryEditor(null, onSaveLibrary, { ex ->
+            draft = draft.copy(items = draft.items + ex.routineItem())
+            creating = false; adding = false
+        }, { creating = false }, modifier)
+        return
+    }
     val dirty = draft != saved || onlyThisDay != savedOnlyForDay
     val dayName = DayNames[date.dayOfWeek.value - 1]
 
     if (adding) {
         AddExercises(
+            library = library,
             have = draft.items.map { it.id }.toSet(),
             onAdd = { picks -> draft = draft.copy(items = draft.items + picks); adding = false; reactions.tick() },
-            onNew = {
-                val item = RoutineItem("u_${UUID.randomUUID()}", "", "pecho", 3, 10, 0f, false)
-                draft = draft.copy(items = draft.items + item)
-                adding = false
-                editing = item.id
-            },
+            onNew = { creating = true },
             onBack = { adding = false },
             modifier = modifier,
         )
@@ -391,12 +397,12 @@ private fun ItemSheet(
  * "Crear uno nuevo" adds a blank one to fill.
  */
 @Composable
-private fun AddExercises(have: Set<String>, onAdd: (List<RoutineItem>) -> Unit, onNew: () -> Unit, onBack: () -> Unit, modifier: Modifier) {
+private fun AddExercises(library: List<CatalogExercise>, have: Set<String>, onAdd: (List<RoutineItem>) -> Unit, onNew: () -> Unit, onBack: () -> Unit, modifier: Modifier) {
     BackHandler(onBack = onBack)
     var query by rememberSaveable { mutableStateOf("") }
     var group by rememberSaveable { mutableStateOf("todos") }
     val picked = remember { mutableStateListOf<String>() }
-    val shown = ExerciseCatalog.filter { it.id !in have }
+    val shown = library.filter { it.id !in have }
         .filter { group == "todos" || it.group == group }
         .filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
     Column(modifier.fillMaxSize()) {
@@ -451,8 +457,8 @@ private fun AddExercises(have: Set<String>, onAdd: (List<RoutineItem>) -> Unit, 
             },
             null, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), enabled = picked.isNotEmpty(),
         ) {
-            onAdd(picked.mapNotNull { id -> ExerciseCatalog.firstOrNull { it.id == id } }.map { ex ->
-                RoutineItem(ex.id, ex.name, ex.group, ex.sets, ex.reps, 0f, ex.timed, ex.how)
+            onAdd(picked.mapNotNull { id -> library.firstOrNull { it.id == id } }.map { ex ->
+                RoutineItem(ex.id, ex.name, ex.group, ex.sets, ex.reps, 0f, ex.timed, ex.how, muscleTargets = ex.muscles)
             })
         }
     }

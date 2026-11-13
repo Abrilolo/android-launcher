@@ -15,6 +15,7 @@ data class RoutineItem(
     val timed: Boolean,
     val how: String = "",
     val care: String = "",
+    val muscleTargets: Map<String, Int> = emptyMap(),
 )
 
 /** A day's routine as the editor holds it; no items is a rest day. */
@@ -55,6 +56,7 @@ internal object RoutinePlans {
             PlanExercise(
                 id = item.getString("id"), name = item.getString("name"), sets = sets, scheme = "$sets × $reps-$reps",
                 how = item.optString("how"), care = item.optString("care"), core = group == "core",
+                muscleTargets = decodeTargets(item.optJSONObject("muscleTargets")),
                 timed = cardio || item.optBoolean("timed"), muscle = group, startKg = item.optDouble("kg", 0.0).toFloat(),
             )
         }
@@ -72,7 +74,7 @@ internal object RoutinePlans {
     fun planOf(session: Session, date: LocalDate, lastKg: (String) -> Float?): JSONObject {
         val items = session.exercises.map { ex ->
             JSONObject().put("id", ex.id).put("name", ex.name).put("group", ex.group()).put("sets", ex.sets).put("reps", ex.minTarget)
-                .put("kg", (lastKg(ex.id) ?: ex.startKg ?: 0f).toDouble()).put("timed", ex.timed).put("how", ex.how).put("care", ex.care)
+                .put("kg", (lastKg(ex.id) ?: ex.startKg ?: 0f).toDouble()).put("timed", ex.timed).put("how", ex.how).put("care", ex.care).put("muscleTargets", JSONObject(ex.muscleTargets))
         }.ifEmpty {
             if (session.kind == SessionKind.REST) emptyList()
             else listOf(JSONObject().put("id", "session_${session.kind.name.lowercase()}").put("name", session.title).put("group", "cardio")
@@ -99,7 +101,7 @@ internal object RoutinePlans {
             val cardio = ex.group() == "cardio"
             RoutineItem(
                 ex.id, ex.name, ex.group(), ex.sets, if (cardio) (ex.minTarget / 60).coerceAtLeast(1) else ex.minTarget,
-                lastKg(ex.id) ?: ex.startKg ?: 0f, ex.timed, ex.how, ex.care,
+                lastKg(ex.id) ?: ex.startKg ?: 0f, ex.timed, ex.how, ex.care, ex.muscleTargets,
             )
         }.ifEmpty {
             if (session.kind == SessionKind.REST) emptyList()
@@ -112,6 +114,6 @@ internal object RoutinePlans {
         .put("groups", JSONArray(draft.items.map { it.group }.distinct()))
         .put("items", JSONArray(draft.items.map {
             JSONObject().put("id", it.id).put("name", it.name).put("group", it.group).put("sets", it.sets).put("reps", it.reps)
-                .put("kg", it.kg.toDouble()).put("timed", it.timed).put("how", it.how).put("care", it.care)
+                .put("kg", it.kg.toDouble()).put("timed", it.timed).put("how", it.how).put("care", it.care).put("muscleTargets", JSONObject(it.muscleTargets))
         }))
 }

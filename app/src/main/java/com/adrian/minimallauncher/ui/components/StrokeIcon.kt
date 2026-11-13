@@ -44,6 +44,7 @@ object StrokeIcons {
         "pendientes" to StrokeGlyph("M6 3h9l4 4v14H6V3", "M9 12h6M9 16h4"),
         "ordenar" to StrokeGlyph("M3 8l9-4 9 4v9l-9 4-9-4V8l9 4 9-4", "M12 12v9"),
         "descanso" to StrokeGlyph("M6 3h12M17 3c0 6-10 8-10 18M7 3c0 6 10 8 10 18M6 21h12", "M10 18h4"),
+        "biblioteca" to StrokeGlyph("M3 4h4v16H3zM10 4h4v16h-4zM16 5l4-1 3 15-4 1z"),
         "gimnasio" to StrokeGlyph("M3 10v4M6 7v10M18 7v10M21 10v4", "M6 12h12"),
         "dormir" to StrokeGlyph("M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z", "M17 3v3M15.5 4.5h3"),
         "gear" to StrokeGlyph("M12 15a3 3 0 1 0 0-6a3 3 0 0 0 0 6M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"),

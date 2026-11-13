@@ -114,7 +114,7 @@ private val GroupMuscles: Map<String, Map<String, Int>> = mapOf(
 )
 
 /** A movement the user can add to a routine: what it is called, its group and what it works. */
-internal data class CatalogExercise(
+data class CatalogExercise(
     val id: String,
     val name: String,
     val group: String,
@@ -123,6 +123,7 @@ internal data class CatalogExercise(
     val sets: Int = 3,
     val reps: Int = 10,
     val how: String = "",
+    val equipment: String = "Peso corporal",
 )
 
 private fun m(vararg pairs: Pair<String, Int>) = mapOf(*pairs)
@@ -177,8 +178,8 @@ internal fun musclesOf(id: String, group: String): Map<String, Int> {
     return muscles
 }
 
-internal fun PlanExercise.muscles(): Map<String, Int> = musclesOf(id, group())
-internal fun RoutineItem.muscles(): Map<String, Int> = musclesOf(id, group)
+internal fun PlanExercise.muscles(): Map<String, Int> = muscleTargets.ifEmpty { musclesOf(id, group()) }
+internal fun RoutineItem.muscles(): Map<String, Int> = muscleTargets.ifEmpty { musclesOf(id, group) }
 
 /** Several movements as one map: each muscle at the most any of them works it. */
 internal fun heatOf(all: List<Map<String, Int>>): Map<String, Int> {
@@ -253,15 +254,22 @@ internal fun MuscleBody(front: Boolean, heat: Map<String, Int>, height: Dp, sele
 /** Front and back side by side, each [height] tall, with their names under them when [labels]. */
 @Composable
 internal fun MuscleMap(heat: Map<String, Int>, height: Dp, selected: String? = null, labels: Boolean = true, onPick: ((String) -> Unit)? = null) {
+    var zoomOpen by remember { mutableStateOf(false) }
+    if (zoomOpen) MuscleZoom(heat, selected, onPick) { zoomOpen = false }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
     BoxWithConstraints(Modifier.widthIn(max = height + height / 14)) {
     val fittedHeight = minOf(height, maxWidth * 14 / 15)
     Row(horizontalArrangement = Arrangement.spacedBy(fittedHeight / 14), verticalAlignment = Alignment.Top) {
         listOf(true, false).forEach { front ->
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 MuscleBody(front, heat, fittedHeight, selected, onPick)
-                if (labels) SectionLabel(if (front) "Frente" else "Espalda")
+                if (labels) SectionLabel(if (front) "Frente" else "Espalda", color = FinanceMuted)
             }
         }
+    }
+    }
+    if (labels || onPick != null) androidx.compose.material3.TextButton(onClick = { zoomOpen = true }) {
+        Text("Ampliar mapa", color = MusclePrimary)
     }
     }
 }

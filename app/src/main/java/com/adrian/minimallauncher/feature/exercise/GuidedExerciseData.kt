@@ -30,6 +30,8 @@ interface GuidedExerciseDao {
     fun plans(): kotlinx.coroutines.flow.Flow<List<GuidedExerciseRecord>>
     @Query("SELECT * FROM guided_exercise_records WHERE id LIKE 'plan:%'")
     suspend fun allPlans(): List<GuidedExerciseRecord>
+    @Query("SELECT * FROM guided_exercise_records WHERE id LIKE 'exercise:%'")
+    fun library(): kotlinx.coroutines.flow.Flow<List<GuidedExerciseRecord>>
     @Upsert suspend fun put(record: GuidedExerciseRecord)
     @Query("DELETE FROM guided_exercise_records WHERE id = :id")
     suspend fun delete(id: String)

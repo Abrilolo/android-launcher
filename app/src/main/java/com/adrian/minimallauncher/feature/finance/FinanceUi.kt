@@ -310,13 +310,13 @@ internal fun FinanceRangeSwitch(options: List<Pair<String, String>>, selected: S
 
 /** Finance labels remain readable when Android's text size is increased. */
 @Composable
-internal fun FinanceDock(items: List<DockItem>, selected: String, onOpen: (String) -> Unit) {
+internal fun FinanceDock(items: List<DockItem>, selected: String, onOpen: (String) -> Unit, activeColor: Color = LauncherAccent) {
     Column(Modifier.fillMaxWidth().background(Color.Black)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(FinanceRule))
         Row(Modifier.fillMaxWidth().selectableGroup().padding(vertical = 8.dp)) {
             items.forEach { item ->
                 val active = item.key == selected
-                val color = if (active) LauncherAccent else FinanceMuted
+                val color = if (active) activeColor else FinanceMuted
                 Column(
                     Modifier.weight(1f).selectable(active, role = Role.Tab, onClick = { onOpen(item.key) })
                         .heightIn(min = 60.dp).padding(horizontal = 4.dp, vertical = 4.dp),

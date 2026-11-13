@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -75,11 +76,14 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.zIndex
+import com.adrian.minimallauncher.data.GRID_COLUMNS
 import com.adrian.minimallauncher.data.WidgetStackConfig
 import com.adrian.minimallauncher.data.defaultBgAlpha
 import com.adrian.minimallauncher.feature.CardFill
 import com.adrian.minimallauncher.feature.CardLine
 import com.adrian.minimallauncher.feature.LauncherAccent
+import com.adrian.minimallauncher.feature.SmallLabel
 import com.adrian.minimallauncher.feature.ai.AI_STRIP
 import com.adrian.minimallauncher.feature.ai.AiApp
 import com.adrian.minimallauncher.feature.ai.AiWidget
@@ -264,7 +268,7 @@ fun WidgetStackTile(
                     },
             )
             // One UI style resize frame: thin gray border + 4 thick white corner L-brackets.
-            ResizeCornerFrame(Modifier.fillMaxSize())
+            ResizeCornerFrame(Modifier.fillMaxSize(), showTopLeft = !isEditMode)
         }
 
         // In full-page edit mode, also show the white circle with red minus at the top-left corner.
@@ -272,7 +276,7 @@ fun WidgetStackTile(
             MinusBadge(
                 contentDescription = "Quitar ${activeLabel.lowercase()}",
                 onClick = { onRemoveWidget(activeWidget) },
-                modifier = Modifier.align(Alignment.TopStart).offset((-6).dp, (-6).dp),
+                modifier = Modifier.align(Alignment.TopStart).offset((-6).dp, (-6).dp).zIndex(2f),
             )
         }
 
@@ -302,6 +306,7 @@ fun WidgetStackTile(
     if (showStackEditor) {
         StackEditorDialog(
             stack = stack,
+            initialPage = shownIndex,
             data = data,
             now = now,
             onRemoveWidget = { widgetId ->
@@ -333,7 +338,7 @@ fun WidgetStackTile(
  * One UI resize frame around a selected widget: thin gray outline with 4 thick white rounded corner brackets.
  */
 @Composable
-private fun ResizeCornerFrame(modifier: Modifier = Modifier) {
+private fun ResizeCornerFrame(modifier: Modifier = Modifier, showTopLeft: Boolean = true) {
     Canvas(modifier) {
         val w = size.width
         val h = size.height
@@ -377,21 +382,23 @@ private fun ResizeCornerFrame(modifier: Modifier = Modifier) {
         }
 
         val bracketStroke = Stroke(thick, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        drawPath(tl, white, style = bracketStroke)
+        if (showTopLeft) drawPath(tl, white, style = bracketStroke)
         drawPath(tr, white, style = bracketStroke)
         drawPath(br, white, style = bracketStroke)
         drawPath(bl, white, style = bracketStroke)
     }
 }
 
-/** White circle with a red horizontal minus bar, as in One UI's stack editor. */
+/** White circle with a horizontal minus bar, drawn cleanly in the foreground of the widget corner. */
 @Composable
 fun MinusBadge(contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier
+            .zIndex(2f)
             .size(26.dp)
-            .shadow(4.dp, CircleShape)
             .background(Color(0xFFF2F2F2), CircleShape)
+            .border(1.5.dp, Color(0xFF28282C), CircleShape)
+            .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
@@ -581,12 +588,13 @@ private fun PopupActionItem(
 
 /**
  * Stack editor modal (Image 2): rounded dark container showing a horizontal carousel of the stack's
- * widgets as live previews (each with a top-left white/red minus badge to remove it) and a '+' card
- * at the end to add another widget to the stack, plus page indicator dots at the bottom.
+ * widgets as live previews at the stack's current grid proportions (each with a top-left minus badge
+ * to remove it) and a '+' card at the end to add another widget to the stack, plus page indicator dots.
  */
 @Composable
 private fun StackEditorDialog(
     stack: WidgetStackConfig,
+    initialPage: Int,
     data: HomeData,
     now: LocalDateTime,
     onRemoveWidget: (String) -> Unit,
@@ -594,9 +602,14 @@ private fun StackEditorDialog(
     onDismiss: () -> Unit,
 ) {
     val totalPages = stack.widgetIds.size + 1
-    val pagerState = rememberPagerState(pageCount = { totalPages })
-    val rows = stack.h.coerceIn(1, 3)
+    val pagerState = rememberPagerState(
+        initialPage = initialPage.coerceIn(0, (totalPages - 1).coerceAtLeast(0)),
+        pageCount = { totalPages },
+    )
+    val cols = (if (stack.w > 0) stack.w else if (stack.span >= 2) 4 else 2).coerceIn(1, GRID_COLUMNS)
+    val rows = (if (stack.h > 0) stack.h else if (stack.span >= 2 && stack.widgetIds == listOf("notes")) 1 else 2).coerceIn(1, 3)
     val previewHeight = GRID_CELL_HEIGHT * rows + GRID_GAP * (rows - 1)
+    val currentTitle = stack.widgetIds.getOrNull(pagerState.currentPage)?.let { WIDGET_LABELS[it] ?: it } ?: "Agregar widget"
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
@@ -608,40 +621,50 @@ private fun StackEditorDialog(
         ) {
             Column(
                 Modifier
-                    .fillMaxWidth(0.90f)
-                    .fillMaxHeight(0.60f)
+                    .fillMaxWidth(0.94f)
+                    .height(previewHeight + 132.dp)
                     .background(Color(0xFF28282C), RoundedCornerShape(36.dp))
                     .border(1.dp, Color(0xFF3C3C42), RoundedCornerShape(36.dp))
                     // Consume taps inside the card so they don't dismiss the dialog.
                     .pointerInput(Unit) { detectTapGestures { } }
-                    .padding(vertical = 24.dp),
+                    .padding(vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                Box(Modifier.height(12.dp))
+                SmallLabel(
+                    "${currentTitle.uppercase()} · ${cols}×$rows",
+                    color = Color(0xFFEAEAEA),
+                    maxLines = 1,
+                )
 
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 34.dp),
-                    pageSpacing = 16.dp,
+                    contentPadding = PaddingValues(horizontal = 18.dp),
+                    pageSpacing = 12.dp,
                 ) { page ->
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        // Size the preview card to match the stack's actual grid proportion (2×2 square vs 4×2 wide vs 4×1 strip).
+                        val innerAvail = (maxWidth - 20.dp).coerceAtLeast(140.dp)
+                        val previewWidth = if (cols >= GRID_COLUMNS) {
+                            innerAvail
+                        } else {
+                            ((innerAvail - GRID_GAP) * cols / GRID_COLUMNS.toFloat()).coerceIn(156.dp, 184.dp)
+                        }
+
                         if (page < stack.widgetIds.size) {
                             val widgetId = stack.widgetIds[page]
                             val label = WIDGET_LABELS[widgetId] ?: widgetId
                             val bg = if (widgetId == "clock" && stack.bgAlpha == 0f) 0f else stack.bgAlpha.coerceAtLeast(defaultBgAlpha(listOf(widgetId)))
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .border(1.dp, Color(0xFF606066), RoundedCornerShape(30.dp))
-                                    .padding(8.dp),
-                            ) {
+                            // Outer unbordered Box gives room for the top-left MinusBadge so no border crosses through it.
+                            Box(Modifier.width(previewWidth + 20.dp).padding(10.dp)) {
                                 Box(
                                     Modifier
                                         .fillMaxWidth()
                                         .height(previewHeight)
-                                        .widgetCard(bg),
+                                        .clip(TileShape)
+                                        .background(CardFill.copy(alpha = bg), TileShape)
+                                        .border(1.dp, Color(0xFF606066), TileShape),
                                 ) {
                                     WidgetContent(widgetId, data, now, {}, {}, padded = bg > 0f || stack.widgetIds.size > 1)
                                     // Swallow taps inside the preview so it doesn't open the module while editing the stack.
@@ -650,23 +673,19 @@ private fun StackEditorDialog(
                                 MinusBadge(
                                     contentDescription = "Quitar $label de la pila",
                                     onClick = { onRemoveWidget(widgetId) },
-                                    modifier = Modifier.align(Alignment.TopStart).offset((-12).dp, (-12).dp),
+                                    modifier = Modifier.align(Alignment.TopStart).offset((-7).dp, (-7).dp),
                                 )
                             }
                         } else {
-                            // Final card: '+' to add another widget to this stack.
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .border(1.dp, Color(0xFF606066), RoundedCornerShape(30.dp))
-                                    .padding(8.dp),
-                            ) {
+                            // Final card: '+' to add another widget to this stack, at the exact same stack proportions.
+                            Box(Modifier.width(previewWidth + 20.dp).padding(10.dp)) {
                                 Box(
                                     Modifier
                                         .fillMaxWidth()
                                         .height(previewHeight)
                                         .clip(TileShape)
                                         .background(Color(0xFF18181C), TileShape)
+                                        .border(1.dp, Color(0xFF606066), TileShape)
                                         .clickable(role = Role.Button, onClick = onAddWidget)
                                         .semantics { contentDescription = "Agregar widget a la pila" },
                                     contentAlignment = Alignment.Center,

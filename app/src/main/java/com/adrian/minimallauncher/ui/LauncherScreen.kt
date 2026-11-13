@@ -383,9 +383,14 @@ fun LauncherScreen(viewModel: LauncherViewModel, exerciseViewModel: ExerciseView
             } else if (openModule == "exercise") Box(overlay) {
                 val exerciseSettings by exerciseViewModel.settings.collectAsState()
                 val exerciseMetrics by exerciseViewModel.bodyMetrics.collectAsState()
+                val exerciseLibrary by exerciseViewModel.library.collectAsState()
+                val exerciseHistory by exerciseViewModel.history.collectAsState()
                 val exerciseStack by viewModel.exerciseStack.collectAsState()
                 ExerciseScreen(
                     day = exerciseDay,
+                    library = exerciseLibrary,
+                    history = exerciseHistory,
+                    onSaveLibrary = exerciseViewModel::saveLibraryExercise,
                     settings = exerciseSettings,
                     bodyMetrics = exerciseMetrics,
                     stack = exerciseStack,

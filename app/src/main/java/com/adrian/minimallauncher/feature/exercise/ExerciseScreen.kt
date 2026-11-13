@@ -116,13 +116,16 @@ internal fun Session.minutes(): Int? = if (kind == SessionKind.REST) null else R
 internal fun PlanExercise.numbers(): String = scheme.replace(Regex("[\\sA-ZÁÉÍÓÚ.]+$"), "") + if (timed) "\"" else ""
 
 /**
- * Ejercicio, with the look and the pieces of Finanzas. Three views behind the dock: Hoy (the day's routine, its hour
- * and what it works; the week to tap; consistency as the goal), Plan (this week and the next ones) and Cuerpo (weight
+ * Ejercicio, with the look and the pieces of Finanzas. Four views behind the dock: Hoy (the day's routine, its hour
+ * and what it works; the week to tap; consistency as the goal), Plan (this week and the next ones), Biblioteca (exercise definitions) and Cuerpo (weight
  * and measurements, only as a record). A day's routine, the session and the muscle map in big open over them.
  */
 @Composable
 fun ExerciseScreen(
     day: ExerciseDay,
+    library: List<CatalogExercise>,
+    history: List<SetLog>,
+    onSaveLibrary: suspend (CatalogExercise) -> Boolean,
     settings: ModuleSettings,
     bodyMetrics: List<BodyMetricRecord>,
     stack: List<StackExercise>,
@@ -185,6 +188,8 @@ fun ExerciseScreen(
                 lastKg = lastKg,
                 started = date == day.date && day.sets.isNotEmpty(),
                 done = date == day.date && day.completed,
+                library = library,
+                onSaveLibrary = onSaveLibrary,
                 savedOnlyForDay = RoutinePlans.todayId(date) in day.plans,
                 onSave = { draft, only -> onSaveRoutine(date, draft, only) },
                 onStart = { routineDay = null; training = true },
@@ -196,6 +201,12 @@ fun ExerciseScreen(
         }
     }
 
+    if (tab == "biblioteca") {
+        MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = MusclePrimary, secondary = MusclePrimary, primaryContainer = Color(0xFF173447), onPrimaryContainer = Color.White)) {
+            ExerciseLibrary(library, history, day, onSaveLibrary, { tab = it }, onBack, modifier)
+        }
+        return
+    }
     BackHandler(onBack = onBack)
     Column(modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).padding(horizontal = 24.dp)) {
@@ -229,6 +240,7 @@ fun ExerciseScreen(
             listOf(
                 DockItem("hoy", "Hoy", "gimnasio"),
                 DockItem("plan", "Plan", "semana"),
+                DockItem("biblioteca", "Biblioteca", "biblioteca"),
                 DockItem("cuerpo", "Cuerpo", "bascula"),
             ),
             tab,
