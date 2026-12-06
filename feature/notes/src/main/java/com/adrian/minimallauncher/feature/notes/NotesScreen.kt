@@ -28,7 +28,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,14 +51,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.adrian.minimallauncher.data.NoteCategory
 import com.adrian.minimallauncher.data.NoteRecord
-import com.adrian.minimallauncher.data.routine.WidgetSelector
 import com.adrian.minimallauncher.feature.LauncherAccent
 import com.adrian.minimallauncher.feature.ModuleTextField
 import com.adrian.minimallauncher.feature.ModuleTitle
 import com.adrian.minimallauncher.ui.components.StrokeIcon
 import com.adrian.minimallauncher.ui.components.StrokeState
 import com.adrian.minimallauncher.ui.components.rememberReactions
-import com.adrian.minimallauncher.viewmodel.LauncherViewModel
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -87,17 +84,28 @@ private val others = Aspect(null, "pendientes", "Otras")
  * circle to mark it). EDITAR turns the table into FIJAR and BORRAR words per note.
  */
 @Composable
-fun NotesScreen(viewModel: LauncherViewModel, onSettings: () -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    val notes by viewModel.notes.collectAsState()
-    val phase by viewModel.currentPhase.collectAsState()
-    val settings by viewModel.moduleSettings.collectAsState()
-    val reactions = rememberReactions(settings.haptics)
-    val focus = WidgetSelector.focusOf(phase.id)
+fun NotesScreen(
+    notes: List<NoteRecord>,
+    focusCategory: NoteCategory?,
+    haptics: Boolean,
+    onAddNote: (NoteCategory, String) -> Unit,
+    onSetDone: (String, Boolean) -> Unit,
+    onSetPinned: (String, Boolean) -> Unit,
+    onDeleteNote: (String) -> Unit,
+    onSettings: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val reactions = rememberReactions(haptics)
+    val focus = focusCategory
 
     val columns = if (notes.any { others.holds(it) }) aspects + others else aspects
     var selectedKey by rememberSaveable { mutableStateOf((focus ?: NoteCategory.WORK).name) }
     val selected = columns.firstOrNull { (it.category?.name ?: "OTHER") == selectedKey } ?: columns.first()
     var editing by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<NoteRecord?>(null) }
+    deleting?.let { note -> com.adrian.minimallauncher.feature.AppConfirmation("¿Eliminar nota?", note.text, "Eliminar",
+        { onDeleteNote(note.id); deleting = null }, { deleting = null }) }
     var plays by remember { mutableStateOf(mapOf<String, Int>()) }
     var iconPlays by remember { mutableStateOf(mapOf<String, Int>()) }
     // Dots shown in the first moments come in one after another; later ones just pop in.
@@ -107,7 +115,7 @@ fun NotesScreen(viewModel: LauncherViewModel, onSettings: () -> Unit, onBack: ()
     // Not saveable on purpose: if the page is recreated, onDispose has already saved the draft.
     var draft by remember { mutableStateOf("") }
     val saveDraft = {
-        if (draft.isNotBlank()) viewModel.addNote(selected.category ?: NoteCategory.GENERAL, draft.trim())
+        if (draft.isNotBlank()) onAddNote(selected.category ?: NoteCategory.GENERAL, draft.trim())
         draft = ""
     }
     val latestSave by rememberUpdatedState(saveDraft)
@@ -144,6 +152,7 @@ fun NotesScreen(viewModel: LauncherViewModel, onSettings: () -> Unit, onBack: ()
                     val open = a === selected
                     Column(
                         Modifier.weight(1f).clickable(role = Role.Tab) {
+                            saveDraft()
                             selectedKey = key
                             iconPlays = iconPlays + (key to (iconPlays[key] ?: 0) + 1)
                         }.semantics { contentDescription = a.name },
@@ -168,7 +177,7 @@ fun NotesScreen(viewModel: LauncherViewModel, onSettings: () -> Unit, onBack: ()
         Column(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(selected.name.uppercase(spanish), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = LauncherAccent)
-                TextAction(if (editing) "LISTO" else "EDITAR", if (editing) LauncherAccent else Muted) { editing = !editing }
+                com.adrian.minimallauncher.feature.AppIconAction(if (editing) "listo" else "lapiz", if (editing) "Listo" else "Editar", { editing = !editing })
             }
             val shown = notes.filter { selected.holds(it) }
                 .sortedWith(compareBy<NoteRecord> { it.done }.thenByDescending { it.pinned }.thenByDescending { it.createdAt })
@@ -178,12 +187,13 @@ fun NotesScreen(viewModel: LauncherViewModel, onSettings: () -> Unit, onBack: ()
                     onToggle = {
                         if (!note.done) reactions.done() else reactions.tick()
                         if (!note.done) plays = plays + (note.id to (plays[note.id] ?: 0) + 1)
-                        viewModel.setNoteDone(note.id, !note.done)
+                        onSetDone(note.id, !note.done)
                     },
-                    onPin = { viewModel.setNotePinned(note.id, !note.pinned) },
-                    onDelete = { viewModel.deleteNote(note.id) },
+                    onPin = { onSetPinned(note.id, !note.pinned) },
+                    onDelete = { deleting = note },
                 )
             }
+            Text("Las notas se guardan al salir o al pulsar Listo en el teclado.", style = MaterialTheme.typography.bodySmall, color = Muted)
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ModuleTextField(
                     draft, { draft = it }, "Nueva nota en ${selected.name}", Modifier.weight(1f),

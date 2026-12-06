@@ -45,7 +45,7 @@ fun rememberReactions(enabled: Boolean): Reactions {
 
 /** Whether the phone has animations turned off (developer options or accessibility). */
 @Composable
-internal fun animationsOff(): Boolean {
+fun animationsOff(): Boolean {
     val context = LocalContext.current
     return remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
 }

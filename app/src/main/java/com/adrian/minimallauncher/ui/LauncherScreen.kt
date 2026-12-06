@@ -39,6 +39,7 @@ import com.adrian.minimallauncher.data.PageKind
 import com.adrian.minimallauncher.data.PersonalRecordActions
 import com.adrian.minimallauncher.data.PersonalRecords
 import com.adrian.minimallauncher.data.routine.PhaseMode
+import com.adrian.minimallauncher.data.routine.WidgetSelector
 import com.adrian.minimallauncher.feature.ai.AI_CAMERA
 import com.adrian.minimallauncher.feature.ai.AI_GALLERY
 import com.adrian.minimallauncher.feature.ai.AI_STRIP
@@ -440,7 +441,18 @@ fun LauncherScreen(viewModel: LauncherViewModel, exerciseViewModel: ExerciseView
                     startTab = financeTab,
                 )
             } else if (openModule == "notes") Box(overlay) {
-                NotesScreen(viewModel, { openModule = "settings:notes" }, closeModule, screenModifier)
+                NotesScreen(
+                    notes = notes,
+                    focusCategory = WidgetSelector.focusOf(routineCurrent.id),
+                    haptics = moduleSettings.haptics,
+                    onAddNote = viewModel::addNote,
+                    onSetDone = viewModel::setNoteDone,
+                    onSetPinned = viewModel::setNotePinned,
+                    onDeleteNote = viewModel::deleteNote,
+                    onSettings = { openModule = "settings:notes" },
+                    onBack = closeModule,
+                    modifier = screenModifier,
+                )
             } else if (openModule == "vault") Box(overlay) {
                 VaultScreen(
                     apps = vaultApps,

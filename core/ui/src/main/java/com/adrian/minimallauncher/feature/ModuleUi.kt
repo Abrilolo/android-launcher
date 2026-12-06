@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,7 +23,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,18 +54,13 @@ val CardFill = Color(0xFF0B0B0B)
 val CardLine = Color(0xFF222222)
 val ModuleCardShape = RoundedCornerShape(22.dp)
 
-/** Back label plus optional tabs on the right; system back does the same as the label. */
+/** Shared subpage title; navigation uses the system Back gesture throughout the app. */
 @Composable
 fun ModuleHeader(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
     BackHandler(onBack = onBack)
-    Row(modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            "‹  $title",
-            Modifier.clickable(role = Role.Button, onClick = onBack).padding(vertical = 12.dp),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(Modifier.weight(1f), Arrangement.End, Alignment.CenterVertically, trailing)
+    Row(modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onSurface)
+        Row(horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically, content = trailing)
     }
 }
 
@@ -68,7 +69,7 @@ fun ModuleHeader(title: String, onBack: () -> Unit, modifier: Modifier = Modifie
 fun ModuleTab(label: String, selected: Boolean, onClick: () -> Unit) {
     Text(
         label,
-        Modifier.clickable(role = Role.Tab, onClick = onClick).padding(horizontal = 8.dp, vertical = 12.dp),
+        Modifier.selectable(selected, role = Role.Tab, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 12.dp),
         style = MaterialTheme.typography.labelSmall,
         color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -105,56 +106,46 @@ fun StatusDot(filled: Boolean, next: Boolean, modifier: Modifier = Modifier, siz
     )
 }
 
-/** Search bar showing only the magnifying glass icon, without placeholder text. */
+/** One search interaction: live filtering, clear without losing focus, Search dismisses the keyboard. */
 @Composable
 fun SearchField(
     value: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    keyboardActions: KeyboardActions? = null,
+    hint: String = "Buscar",
 ) {
+    val focus = LocalFocusManager.current
+    var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(16.dp)
     BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier.semantics { contentDescription = "Buscar" },
+        value = value, onValueChange = onValueChange,
+        modifier = modifier.onFocusChanged { focused = it.isFocused }.semantics { contentDescription = hint },
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
-        singleLine = true,
+        cursorBrush = SolidColor(LauncherAccent), singleLine = true,
         keyboardOptions = keyboardOptions,
-        keyboardActions = keyboardActions,
+        keyboardActions = keyboardActions ?: KeyboardActions(onSearch = { focus.clearFocus() }),
         decorationBox = { inner ->
             Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(CardFill, shape)
-                    .border(1.dp, Color(0xFF333333), shape)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).background(CardFill, shape)
+                    .border(if (focused) 2.dp else 1.dp, if (focused) LauncherAccent else CardLine, shape)
+                    .padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                StrokeIcon("lupa", if (value.isNotEmpty()) StrokeState.DONE else StrokeState.OFF, 18.dp)
-                Box(Modifier.weight(1f)) {
+                StrokeIcon("lupa", StrokeState.DONE, 20.dp)
+                Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
+                    if (value.isEmpty()) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
                     inner()
                 }
-                if (value.isNotEmpty()) {
-                    Box(
-                        Modifier
-                            .size(20.dp)
-                            .clip(CircleShape)
-                            .clickable(role = Role.Button) { onValueChange("") },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        StrokeIcon("no", StrokeState.OFF, 14.dp)
-                    }
-                }
+                if (value.isNotEmpty()) AppIconAction("no", "Limpiar búsqueda", { onValueChange("") })
+                else Box(Modifier.size(8.dp))
             }
         },
     )
 }
 
-/** Dark rounded field with the hint inside, as in the concept; [minLines] above 1 makes it multi-line. */
+/** Shared editor field: its label remains visible after typing; multiline inputs retain Return. */
 @Composable
 fun ModuleTextField(
     value: String,
@@ -165,50 +156,36 @@ fun ModuleTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
+    enabled: Boolean = true,
 ) {
-    val shape = RoundedCornerShape(16.dp)
-    BasicTextField(
-        visualTransformation = visualTransformation,
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier,
-        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
-        singleLine = minLines == 1,
-        minLines = minLines,
-        maxLines = if (minLines == 1) 1 else 6,
+    val focus = LocalFocusManager.current
+    OutlinedTextField(
+        value = value, onValueChange = onValueChange, modifier = modifier, enabled = enabled,
+        label = if (placeholder.isNotEmpty()) ({ Text(placeholder) }) else null,
+        shape = RoundedCornerShape(16.dp),
+        singleLine = minLines == 1, minLines = minLines, maxLines = if (minLines == 1) 1 else 6,
         keyboardOptions = keyboardOptions,
-        keyboardActions = keyboardActions,
-        decorationBox = { inner ->
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .background(CardFill, shape)
-                    .border(1.dp, Color(0xFF333333), shape)
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
-            ) {
-                if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = Color(0xFF777777))
-                inner()
-            }
-        },
+        keyboardActions = if (keyboardActions == KeyboardActions.Default) KeyboardActions(onDone = { focus.clearFocus() }) else keyboardActions,
+        visualTransformation = visualTransformation,
+        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = LauncherAccent, cursorColor = LauncherAccent,
+            focusedLabelColor = ActionPalette.Edit, unfocusedBorderColor = CardLine,
+            focusedContainerColor = Color(0xFF09141C), unfocusedContainerColor = CardFill),
     )
 }
 
 /** White track when on, gray outline when off, like the concept's toggles. */
 @Composable
 fun ModuleSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, contentDescription: String) {
-    val track = RoundedCornerShape(16.dp)
-    Box(
-        Modifier
-            .size(width = 52.dp, height = 30.dp)
+    Box(Modifier.size(width = 52.dp, height = 48.dp)
+        .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+        .semantics { this.contentDescription = contentDescription }, contentAlignment = Alignment.Center) {
+        val track = RoundedCornerShape(16.dp)
+        Box(Modifier.size(width = 52.dp, height = 30.dp)
             .background(if (checked) MaterialTheme.colorScheme.onSurface else Color.Transparent, track)
-            .border(1.dp, if (checked) MaterialTheme.colorScheme.onSurface else Color(0xFF444444), track)
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
-            .semantics { this.contentDescription = contentDescription }
-            .padding(3.dp),
-        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
-    ) {
-        Box(Modifier.size(22.dp).background(if (checked) Color.Black else Color(0xFF5A5A5A), CircleShape))
+            .border(1.dp, if (checked) MaterialTheme.colorScheme.onSurface else Color(0xFF444444), track).padding(3.dp),
+            contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart) {
+            Box(Modifier.size(22.dp).background(if (checked) Color.Black else Color(0xFF5A5A5A), CircleShape))
+        }
     }
 }
 
@@ -220,7 +197,7 @@ fun ModuleChip(label: String, selected: Boolean, onClick: () -> Unit) {
         Modifier
             .background(if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent, shape)
             .border(1.dp, if (selected) MaterialTheme.colorScheme.onSurface else Color(0xFF333333), shape)
-            .clickable(role = Role.RadioButton, onClick = onClick)
+            .selectable(selected, role = Role.RadioButton, onClick = onClick).heightIn(min = 48.dp)
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
         SmallLabel(label, color = if (selected) Color.Black else MaterialTheme.colorScheme.onSurface)
@@ -232,14 +209,5 @@ fun ModuleChip(label: String, selected: Boolean, onClick: () -> Unit) {
  */
 @Composable
 fun SettingsGear(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Text(
-        "⚙︎",
-        modifier
-            .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = "Ajustes" }
-            .padding(8.dp),
-        fontSize = 22.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    AppIconAction("gear", "Ajustes", onClick, modifier, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
