@@ -17,4 +17,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "MinimalLauncher"
-include(":app", ":core:ui", ":core:data", ":feature:notes")
+// archive/ is not included on purpose: nothing in there is compiled or installed.
+include(":app", ":core:ui")

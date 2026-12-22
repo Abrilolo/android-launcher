@@ -1,0 +1,163 @@
+{
+  "schemaVersion": "uizze.visual-evidence.v1",
+  "scope": "Finance concept palette refinement: Today, Budget and registration; shared category/chart color assignments",
+  "platform": "android",
+  "comparison": "existing-system",
+  "baseline": {
+    "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\docs\\design\\finance-colors\\before.png",
+    "sha256": "2ef02515ee133d4e852efa7d5c2d6c39d8b19b37292a3c9edbd7592de33d9cd2",
+    "kind": "image"
+  },
+  "sources": [
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\finance\\MoneyColors.kt",
+      "sha256": "dd44d893e943d97f90bff28d43438e8eff30d15ed856a27bd2f75e581b1fab70"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\finance\\FinanceHoy.kt",
+      "sha256": "587c9f440c6ad386e8e53adcd268795f4ca7f1901113d21aa5430aa87663cc84"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\finance\\FinanceToday.kt",
+      "sha256": "f8353614c13349455e45619ebfb8d6ffec19c2e07275d30f1322f63171c123c6"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\finance\\FinanceOverview.kt",
+      "sha256": "9586ea28924ee1d77eafd8a51e0a70971dc8eb672a08a0f035e29646eccba34c"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\finance\\FinancePlanView.kt",
+      "sha256": "11b2d46c39cdb80def8382e95711db3f1e4a531571d0a9ad0d5fc260f0c8ade6"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\finance\\FinancePeriod.kt",
+      "sha256": "130ad7d46ef8182ebc6aae8c695707f818078cc959ded70436e5a9923613dfce"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\finance\\FinanceCharts.kt",
+      "sha256": "e37b78e24c3af2bcd098ebd33859cb64fa656b9ecf977b2a3c2e7d3937c0c853"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\finance\\FinanceScreen.kt",
+      "sha256": "8a733b287b1d2d3f41f2104cceb436603371d54ef08eef272cc6701cf1c8b891"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\finance\\EntrySheet.kt",
+      "sha256": "b525f8c19eaf8387cf4297695cf46b97fab5f46a3e5681f344c7db6728b2243e"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\finance\\PiggyBank.kt",
+      "sha256": "c115f343618d02fd501cd887dabf61f58973995bd8a7e61fd82bf02754ea88f6"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\finance\\FinanceKit.kt",
+      "sha256": "e764ab68b7feb0428e128eac04bac631c57c3cb0fe5c175805bdbd74f799aa7f"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\finance\\FinanceUi.kt",
+      "sha256": "0bdd926e721ee111158eb6196df7790bd751016f99f5f1d6ac993bc6eb3da9ef"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\ui\\components\\DataCharts.kt",
+      "sha256": "6ea782a0d8dc2d3be5b6fe3680dc3548086a4c8f01d1196d6fdd132095ad8199"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\debug\\java\\com\\adrian\\minimallauncher\\DebugFinancePreview.kt",
+      "sha256": "5c12038e500b42ff4631ef4fcd4f37cd31d701472a69a2a5c620b938edb80fb9"
+    }
+  ],
+  "requiredChecks": [
+    {
+      "id": "today",
+      "kind": "visual"
+    },
+    {
+      "id": "budget",
+      "kind": "visual"
+    },
+    {
+      "id": "register",
+      "kind": "visual"
+    }
+  ],
+  "checks": [
+    {
+      "id": "today",
+      "status": "pass",
+      "state": "today with in-memory example data",
+      "environment": {
+        "kind": "device",
+        "name": "Samsung SM-S926B / Android 17 / debug / dark / font scale 1.0",
+        "width": 1080,
+        "height": 2340
+      },
+      "observed": "Available is sky, payable amber, spent peach and scheduled payment lavender. Amounts and borders share concept identity. Programado fits within the planned card. Lower cap rows require scrolling.",
+      "artifacts": [
+        {
+          "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\docs\\design\\finance-colors\\today.png",
+          "sha256": "47a01bd6a27dcbf0943a1314a67eb47dd202e4a031eca579e06e4b94c5ea4b56",
+          "kind": "image"
+        }
+      ]
+    },
+    {
+      "id": "budget",
+      "status": "pass",
+      "state": "budget with in-memory example data",
+      "environment": {
+        "kind": "device",
+        "name": "Samsung SM-S926B / Android 17 / debug / dark / font scale 1.0",
+        "width": 1080,
+        "height": 2340
+      },
+      "observed": "Available/account values are sky, caps periwinkle, savings green, income teal and scheduled payment lavender. Visible main figures and row labels fit. This is a concept-color review, not a full navigation or scrolling audit.",
+      "artifacts": [
+        {
+          "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\docs\\design\\finance-colors\\budget.png",
+          "sha256": "89d753b8d6062e5ec9459b8ad1358230494540c2dbc4e7e4e5fc526e33a783f7",
+          "kind": "image"
+        }
+      ]
+    },
+    {
+      "id": "register",
+      "status": "pass",
+      "state": "register with in-memory example data",
+      "environment": {
+        "kind": "device",
+        "name": "Samsung SM-S926B / Android 17 / debug / dark / font scale 1.0",
+        "width": 1080,
+        "height": 2340
+      },
+      "observed": "Expense, income and withdrawal choices use distinct tones. Category chips and budget forecast match. Gasto del dia is peach instead of income teal. Disabled shared confirmation remains distinct.",
+      "artifacts": [
+        {
+          "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\docs\\design\\finance-colors\\register.png",
+          "sha256": "b528598c04157fdf4caea23080e4c760ac44efc4a922e1bcb11cafd806f32b1e",
+          "kind": "image"
+        }
+      ]
+    }
+  ],
+  "steps": [
+    "Launch existing DebugFinancePreview without persistence extras",
+    "Inspect Today",
+    "Tap Presupuesto and inspect visible allocation and planned rows",
+    "Return to Hoy, open Registrar movimiento and inspect empty form",
+    "System Back exits clean editor"
+  ],
+  "validation": {
+    "assembleDebug": "pass",
+    "testDebugUnitTest": {
+      "tests": 99,
+      "failures": 0
+    },
+    "install": "adb install -r succeeded",
+    "gitDiffCheck": "pass"
+  },
+  "unresolved": [
+    "Other sizes, font scales and complete save/error flows not exercised.",
+    "Timeline chart hues and movement color mappings verified in source/build; not included in native captures.",
+    "Navigation chrome, motion and the entire scrollable content were not audited."
+  ]
+}

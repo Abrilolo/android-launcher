@@ -10,7 +10,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.verticalScroll
@@ -39,8 +37,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -61,8 +57,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -76,7 +70,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.adrian.minimallauncher.data.GRID_COLUMNS
@@ -92,17 +85,11 @@ import com.adrian.minimallauncher.feature.CardLine
 import com.adrian.minimallauncher.feature.ModuleHeader
 import com.adrian.minimallauncher.feature.SearchField
 import com.adrian.minimallauncher.feature.SmallLabel
-import com.adrian.minimallauncher.feature.ai.AI_STRIP
-import com.adrian.minimallauncher.feature.ai.AiApp
-import com.adrian.minimallauncher.feature.ai.LocalAiReplay
-import com.adrian.minimallauncher.feature.exercise.ExerciseWidgets
-import com.adrian.minimallauncher.feature.finance.FinanceWidgets
 import com.adrian.minimallauncher.ui.components.GearLineIcon
 import com.adrian.minimallauncher.ui.components.WIDGET_LABELS
 import com.adrian.minimallauncher.ui.components.WidgetContent
 import com.adrian.minimallauncher.ui.components.widgetCard
 import java.time.LocalDateTime
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
@@ -162,7 +149,6 @@ fun HomePagesHost(
     onAddPage: (atStart: Boolean) -> String,
     onDeletePage: (String) -> Unit,
     onSetMain: (String) -> Unit,
-    onRestoreWeek: () -> Unit,
     onAddWidget: (pageId: String, widgetId: String, stackId: String?, size: GridSize, at: Pair<Int, Int>?) -> Unit,
     onSettings: () -> Unit,
     drawer: AppsDrawerState? = null,
@@ -183,11 +169,6 @@ fun HomePagesHost(
     var hostWidth by remember { mutableStateOf(0) }
     val density = LocalDensity.current
     val pageCount by rememberUpdatedState(list.size)
-
-    // Times each page was landed on; its assistant widgets animate on every arrival.
-    val arrivals = remember { mutableStateMapOf<String, Int>() }
-    val settledId = list.getOrNull(pagerState.settledPage - offset)?.id
-    LaunchedEffect(settledId) { settledId?.let { arrivals[it] = (arrivals[it] ?: 0) + 1 } }
 
     LaunchedEffect(pagerState.currentPage, editMode, list) {
         list.getOrNull(pagerState.currentPage - offset)?.let { currentId = it.id }
@@ -268,7 +249,6 @@ fun HomePagesHost(
                     val selectedStack = remember { mutableStateOf<String?>(null) }
                     CompositionLocalProvider(
                         LocalPageId provides page?.id,
-                        LocalAiReplay provides (page?.id?.let { arrivals[it] } ?: 0),
                         LocalTouchOnWidget provides touchOnWidget,
                         LocalSelectedStack provides selectedStack,
                     ) {
@@ -287,9 +267,6 @@ fun HomePagesHost(
                                     list.getOrNull(idx - 1)?.let { currentId = it.id } ?: list.getOrNull(idx + 1)?.let { currentId = it.id }
                                     onDeletePage(page.id)
                                 },
-                                // Pages with widgets stay interactive (their stacks have edit controls).
-                                // A tap on Semana leaves edit mode.
-                                onTapPage = if (page.kind.hasWidgets) null else ({ editMode = false }),
                             ) {
                                 pageContent(page, PageScope(true, enterEdit, { stack -> catalogTarget = CatalogTarget(page.id, stack) }, goToMain, { editMode = false }))
                             }
@@ -309,16 +286,11 @@ fun HomePagesHost(
                 }
                 AnimatedVisibility(editMode) {
                     EditToolbar(
-                        weekDeleted = list.none { it.kind == PageKind.WEEK },
                         onWidgets = {
-                            val current = list.firstOrNull { it.id == currentId }
-                            val pageId = current?.takeIf { it.kind.hasWidgets }?.id
-                                ?: list.firstOrNull { it.kind == PageKind.WIDGETS }?.id
-                                ?: onAddPage(false)
+                            val pageId = list.firstOrNull { it.id == currentId }?.id ?: pages.mainId
                             catalogTarget = CatalogTarget(pageId, null)
                         },
                         onSettings = { editMode = false; onSettings() },
-                        onRestoreWeek = onRestoreWeek,
                         onDone = { editMode = false },
                     )
                 }
@@ -328,7 +300,7 @@ fun HomePagesHost(
             val targetStack = target.stackId?.let { id -> layouts[target.pageId].orEmpty().firstOrNull { it.id == id } }
             val stackSize = targetStack?.let {
                 val w = (if (it.w > 0) it.w else if (it.span >= 2) 4 else 2).coerceIn(1, GRID_COLUMNS)
-                val h = (if (it.h > 0) it.h else if (it.span >= 2 && it.widgetIds == listOf("notes")) 1 else 2).coerceIn(1, 3)
+                val h = (if (it.h > 0) it.h else 2).coerceIn(1, 3)
                 GridSize(w, h)
             }
             WidgetCatalog(
@@ -353,9 +325,8 @@ fun HomePagesHost(
                 onDrop = {
                     carry?.let { held ->
                         val page = list.firstOrNull { it.id == held.pageId }
-                        // On a page with widgets it lands on the cell under the finger, or the closest free spot if it
-                        // does not fit there. Dropped on Semana, the catalog comes back.
-                        if (page?.kind?.hasWidgets == true) {
+                        // It lands on the cell under the finger, or the closest free spot if it does not fit there.
+                        if (page != null) {
                             val spot = held.target?.takeIf { it.pageId == page.id && it.valid }
                             onAddWidget(page.id, held.widgetId, spot?.stackId, held.size, spot?.let { it.col to it.row })
                             catalogTarget = null
@@ -436,7 +407,6 @@ private fun EditablePage(
     isMain: Boolean,
     onSetMain: () -> Unit,
     onDelete: () -> Unit,
-    onTapPage: (() -> Unit)?,
     content: @Composable () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -445,7 +415,7 @@ private fun EditablePage(
                 contentDescription = if (isMain) "Página principal" else "Hacer página principal"
             })
             SmallLabel(
-                when (page.kind) { PageKind.APPS -> "INICIO"; PageKind.WEEK -> "SEMANA"; PageKind.WIDGETS -> "WIDGETS" },
+                when (page.kind) { PageKind.APPS -> "INICIO"; PageKind.WIDGETS -> "WIDGETS" },
                 Modifier.weight(1f),
                 color = if (isMain) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -464,9 +434,6 @@ private fun EditablePage(
                 .background(MaterialTheme.colorScheme.background),
         ) {
             Box(Modifier.fillMaxSize().graphicsLayer { scaleX = 0.96f; scaleY = 0.96f }) { content() }
-            if (onTapPage != null) {
-                Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { onTapPage() }) })
-            }
         }
     }
 }
@@ -499,7 +466,7 @@ private fun AddPageSlot(atStart: Boolean, onAdd: () -> Unit) {
 }
 
 @Composable
-private fun EditToolbar(weekDeleted: Boolean, onWidgets: () -> Unit, onSettings: () -> Unit, onRestoreWeek: () -> Unit, onDone: () -> Unit) {
+private fun EditToolbar(onWidgets: () -> Unit, onSettings: () -> Unit, onDone: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -507,7 +474,6 @@ private fun EditToolbar(weekDeleted: Boolean, onWidgets: () -> Unit, onSettings:
     ) {
         ToolbarAction("WIDGETS", onWidgets) { GridToolbarIcon(it) }
         ToolbarAction("AJUSTES", onSettings) { GearLineIcon(it, Modifier.size(20.dp)) }
-        if (weekDeleted) ToolbarAction("SEMANA", onRestoreWeek) { PlusToolbarIcon(it) }
         ToolbarAction("LISTO", onDone, highlight = true) { CheckToolbarIcon(it) }
     }
 }
@@ -570,17 +536,6 @@ private fun CheckToolbarIcon(color: Color) {
     }
 }
 
-/** 2-dp line plus: Restore Semana page. */
-@Composable
-private fun PlusToolbarIcon(color: Color) {
-    Canvas(Modifier.size(20.dp)) {
-        val stroke = 1.8.dp.toPx()
-        val m = size.width * 0.2f
-        drawLine(color, Offset(m, center.y), Offset(size.width - m, center.y), stroke, StrokeCap.Round)
-        drawLine(color, Offset(center.x, m), Offset(center.x, size.height - m), stroke, StrokeCap.Round)
-    }
-}
-
 /** Outline house; filled when it is the main page. */
 @Composable
 private fun HouseIcon(filled: Boolean, modifier: Modifier = Modifier) {
@@ -629,56 +584,6 @@ private data class CatalogModule(val id: String, val label: String, val submodul
 /** Main modules shown in the widget catalog, each grouping its submodule widgets. */
 private val CATALOG_MODULES = listOf(
     CatalogModule(
-        id = "ai",
-        label = "Asistentes IA",
-        submodules = listOf(
-            CatalogSubmodule(AI_STRIP, "Todos"),
-            CatalogSubmodule(AiApp.CLAUDE.widgetId, AiApp.CLAUDE.label),
-            CatalogSubmodule(AiApp.CHATGPT.widgetId, AiApp.CHATGPT.label),
-            CatalogSubmodule(AiApp.GEMINI.widgetId, AiApp.GEMINI.label),
-        ),
-    ),
-    CatalogModule(
-        id = "vault",
-        label = "Bancos",
-        submodules = listOf(CatalogSubmodule("vault", "Bancos")),
-    ),
-    CatalogModule(
-        id = "diet",
-        label = "Dieta",
-        submodules = listOf(
-            CatalogSubmodule("diet", "Comidas"),
-            CatalogSubmodule("water", "Agua"),
-        ),
-    ),
-    CatalogModule(
-        id = "exercise",
-        label = "Ejercicio",
-        submodules = listOf(
-            CatalogSubmodule(ExerciseWidgets.TODAY, "Hoy"),
-            CatalogSubmodule(ExerciseWidgets.STREAK, "Constancia"),
-            CatalogSubmodule(ExerciseWidgets.WEEK, "Semana"),
-        ),
-    ),
-    CatalogModule(
-        id = "finance",
-        label = "Finanzas",
-        submodules = listOf(
-            CatalogSubmodule(FinanceWidgets.TODAY, "Disponible"),
-            CatalogSubmodule(FinanceWidgets.WEEK, "Semana y mes"),
-            CatalogSubmodule(FinanceWidgets.BUDGET, "Presupuesto"),
-            CatalogSubmodule(FinanceWidgets.PAYMENTS, "Pagos"),
-            CatalogSubmodule(FinanceWidgets.GOAL, "Meta"),
-            CatalogSubmodule(FinanceWidgets.BAG, "Bolsa"),
-            CatalogSubmodule(FinanceWidgets.OWED, "Por cobrar"),
-        ),
-    ),
-    CatalogModule(
-        id = "notes",
-        label = "Notas",
-        submodules = listOf(CatalogSubmodule("notes", "Nota Fijada")),
-    ),
-    CatalogModule(
         id = "clock",
         label = "Reloj",
         submodules = listOf(
@@ -688,9 +593,9 @@ private val CATALOG_MODULES = listOf(
         ),
     ),
     CatalogModule(
-        id = "routine",
-        label = "Rutinas",
-        submodules = listOf(CatalogSubmodule("routine", "Rutinas")),
+        id = "vault",
+        label = "Bancos",
+        submodules = listOf(CatalogSubmodule("vault", "Bancos")),
     ),
 )
 
@@ -803,7 +708,7 @@ private fun WidgetCatalog(
             .padding(horizontal = 24.dp),
     ) {
         ModuleHeader(if (addingToStack) "AGREGAR A LA PILA" else "WIDGETS", onClose, Modifier.padding(top = 8.dp))
-        SearchField(query, { query = it }, Modifier.fillMaxWidth().padding(vertical = 8.dp))
+        SearchField(query, { query = it }, Modifier.fillMaxWidth().padding(vertical = 8.dp), hint = "Buscar widgets")
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             modules.forEach { module ->
                 val isSingle = module.submodules.size == 1 && !isSearching

@@ -8,24 +8,17 @@ data class GridSize(val w: Int, val h: Int) {
     val label: String get() = "$w×$h"
 }
 
-/** Sizes a widget may take; resizing snaps between these. Notes reads best as a strip, the clock big. */
+/**
+ * Every widget the launcher knows. To add one: its id here, its sizes in [sizesFor], its name in WIDGET_LABELS and
+ * its drawing in WidgetContent (ui/components/WidgetStackTile.kt), and its place in CATALOG_MODULES (ui/HomePagesHost.kt).
+ */
+val WIDGET_IDS = setOf("clock", "alarms", "world", "vault")
+
+/** Sizes a widget may take; resizing snaps between these. The clock reads best big. */
 fun sizesFor(widgetId: String): List<GridSize> = when (widgetId) {
-    "notes" -> listOf(GridSize(4, 1), GridSize(4, 2))
     "clock" -> listOf(GridSize(4, 2), GridSize(2, 2))
-    // Asistentes IA: the strip with every assistant is 4×1; a single assistant ("ai:<app>") is 2×2 or 4×2.
-    "ai" -> listOf(GridSize(4, 1))
-    "routine" -> listOf(GridSize(2, 2), GridSize(4, 2), GridSize(4, 1))
-    // Finanzas widgets (feature/finance/FinanceWidgets.kt): every part in the three sizes.
-    // Ejercicio widgets (feature/exercise/ExerciseWidget.kt): Hoy, Constancia and Semana in the three sizes.
-    "exercise", "exercise_streak", "exercise_week" -> listOf(GridSize(2, 2), GridSize(4, 2), GridSize(4, 1))
-    "finance", "finance_week", "finance_budget", "finance_payments", "finance_goal", "finance_bag", "finance_owed" ->
-        listOf(GridSize(2, 2), GridSize(4, 2), GridSize(4, 1))
     else -> listOf(GridSize(2, 2), GridSize(4, 2))
 }
-
-/** Layouts the catalog offers: Asistentes IA shows its strip and the single-app ones under one entry. */
-fun catalogSizesFor(widgetId: String): List<GridSize> =
-    if (widgetId == "ai") listOf(GridSize(4, 1), GridSize(2, 2), GridSize(4, 2)) else sizesFor(widgetId)
 
 /** The Apps page starts with the big clock on top of the app list. */
 val APPS_DEFAULT_LAYOUT = listOf(WidgetStackConfig("stack_clock", listOf("clock"), span = 2, col = 0, row = 0, w = 4, h = 2))
@@ -59,7 +52,7 @@ fun List<WidgetStackConfig>.usedRows(): Int = maxOfOrNull { it.row + it.h } ?: 0
 
 /**
  * Gives every stack a cell. Layouts saved before the grid existed only had a 1/2-column span;
- * they are laid out in their saved order: half width becomes 2×2, full width 4×2, notes 4×1.
+ * they are laid out in their saved order: half width becomes 2×2, full width 4×2.
  */
 fun List<WidgetStackConfig>.placed(): List<WidgetStackConfig> {
     val result = mutableListOf<WidgetStackConfig>()
@@ -69,7 +62,6 @@ fun List<WidgetStackConfig>.placed(): List<WidgetStackConfig> {
         } else {
             val size = when {
                 stack.isPlaced -> stack.size
-                stack.span == 2 && stack.widgetIds == listOf("notes") -> GridSize(4, 1)
                 stack.span == 2 -> GridSize(4, 2)
                 else -> GridSize(2, 2)
             }

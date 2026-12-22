@@ -59,9 +59,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.adrian.minimallauncher.data.AppCategory
-import com.adrian.minimallauncher.data.AppGroup
+import com.adrian.minimallauncher.data.BlockState
+import com.adrian.minimallauncher.data.BlockType
+import com.adrian.minimallauncher.data.NEVER_BLOCKED
 import com.adrian.minimallauncher.data.LauncherApp
-import com.adrian.minimallauncher.data.Space
 import com.adrian.minimallauncher.feature.CardFill
 import com.adrian.minimallauncher.feature.CardLine
 import com.adrian.minimallauncher.feature.LauncherAccent
@@ -70,59 +71,40 @@ import com.adrian.minimallauncher.feature.SearchField
 import com.adrian.minimallauncher.feature.SmallLabel
 import com.adrian.minimallauncher.feature.StatusDot
 import com.adrian.minimallauncher.ui.components.AppList
-import com.adrian.minimallauncher.ui.components.DotIcon
-import com.adrian.minimallauncher.ui.components.DotIcons
 import com.adrian.minimallauncher.ui.components.StrokeIcon
 import com.adrian.minimallauncher.ui.components.StrokeState
 import com.adrian.minimallauncher.ui.components.appItemHeight
-import java.time.Duration
-import java.time.LocalDateTime
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val spanish = Locale.forLanguageTag("es")
-private val hhmm = DateTimeFormatter.ofPattern("HH:mm")
-
-val SECTION_TITLES = mapOf(
-    "apps" to "Esenciales",
-    "school" to "Escuela",
-    "entertainment" to "Entretenimiento",
-    "games" to "Juegos",
-    "all" to "Todas",
-)
 
 @Composable
 fun AppsPage(
-    apps: List<LauncherApp>,
+    /** Every app; the bank ones are left out, they live in Bancos. */
+    allApps: List<LauncherApp>,
     categories: List<AppCategory>,
-    isAllowed: (LauncherApp) -> Boolean,
+    blockStates: Map<String, BlockState>,
     onOpenApp: (String) -> Unit,
-    onRestrictedApp: (LauncherApp) -> Unit,
     onSetAppCategory: (packageName: String, categoryId: String) -> Unit,
     onSetCategoryApps: (categoryId: String, Set<String>) -> Unit,
-    onSetAppDistraction: (packageName: String, Boolean) -> Unit,
+    onSetAppBlock: (packageName: String, BlockType) -> Unit,
     onAddCategory: (name: String, isDistraction: Boolean) -> String,
     onRenameCategory: (id: String, name: String) -> Unit,
     onSetCategoryDistraction: (id: String, isDistraction: Boolean) -> Unit,
     onSetCategoryVisible: (id: String, visible: Boolean) -> Unit,
     onMoveCategory: (id: String, delta: Int) -> Unit,
     onDeleteCategory: (id: String) -> Unit,
-    space: Space,
-    spaces: List<Space>,
-    now: LocalDateTime,
-    onSettings: () -> Unit,
     onClose: () -> Unit,
     drawer: AppsDrawerState,
     modifier: Modifier = Modifier,
 ) {
+    val apps = remember(allApps) { allApps.filterNot { it.isVault } }
     var tab by rememberSaveable { mutableStateOf("apps") }
     var query by rememberSaveable { mutableStateOf("") }
     var editing by rememberSaveable { mutableStateOf(false) }
     var editingAppPkg by rememberSaveable { mutableStateOf<String?>(null) }
 
     val haptics = LocalHapticFeedback.current
-    val nonVaultApps = remember(apps) { apps.filterNot { it.isVault } }
     val categoryById = remember(categories) { categories.associateBy { it.id } }
     val shownCategories = remember(categories, editing) {
         if (editing) categories else categories.filter { it.visible }.ifEmpty { categories }
@@ -133,17 +115,14 @@ fun AppsPage(
     val currentCategory = categoryById[current]
 
     val searching = query.isNotBlank()
-    val shown = remember(nonVaultApps, searching, query, current) {
+    val shown = remember(apps, blockStates, searching, query, current) {
         when {
-            searching -> nonVaultApps
-                .filter { it.label.contains(query.trim(), ignoreCase = true) }
-                .sortedBy { it.label.lowercase() }
-            current == "all" -> nonVaultApps.sortedBy { it.label.lowercase() }
-            else -> nonVaultApps
-                .filter { it.categoryId == current }
-                .sortedBy { it.label.lowercase() }
-        }
+            // Searching also finds the hidden apps, but not the ones blocked by the schedule.
+            searching -> apps.filter { it.label.contains(query.trim(), ignoreCase = true) && blockStates[it.packageName] !is BlockState.OutOfSchedule }
+            else -> apps.filter { (current == "all" || it.categoryId == current) && blockStates[it.packageName]?.unlisted != true }
+        }.sortedBy { it.label.lowercase() }
     }
+    val isLocked: (LauncherApp) -> Boolean = { blockStates[it.packageName]?.blocks == true }
 
     val listState = rememberLazyListState()
     val editListState = rememberLazyListState()
@@ -160,9 +139,6 @@ fun AppsPage(
         }
     }
 
-    val open: (LauncherApp) -> Unit = { app ->
-        if (isAllowed(app)) onOpenApp(app.packageName) else onRestrictedApp(app)
-    }
     val normal = MaterialTheme.colorScheme.onSurface
     val dimmed = MaterialTheme.colorScheme.onSurfaceVariant
 
@@ -185,6 +161,7 @@ fun AppsPage(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 SearchField(
+                    hint = "Buscar apps",
                     value = query,
                     onValueChange = { query = it },
                     modifier = Modifier.weight(1f),
@@ -287,7 +264,7 @@ fun AppsPage(
                         )
                         RoundActionIcon(
                             icon = if (currentCategory.isDistraction) "candado" else "candado_abierto",
-                            description = "Bloquear fuera de ocio",
+                            description = "Ocultar en horario",
                             state = if (currentCategory.isDistraction) StrokeState.NOW else StrokeState.OFF,
                             onClick = { onSetCategoryDistraction(currentCategory.id, !currentCategory.isDistraction) },
                         )
@@ -304,8 +281,8 @@ fun AppsPage(
                     }
                 }
 
-                val editableApps = remember(nonVaultApps, query, current) {
-                    val filtered = if (query.isBlank()) nonVaultApps else nonVaultApps.filter {
+                val editableApps = remember(apps, query, current) {
+                    val filtered = if (query.isBlank()) apps else apps.filter {
                         it.label.contains(query.trim(), ignoreCase = true)
                     }
                     if (current == "all") {
@@ -363,10 +340,10 @@ fun AppsPage(
                                 )
                             }
                             RoundActionIcon(
-                                icon = if (app.isEntertainment) "candado" else "candado_abierto",
-                                description = "Bloquear app",
-                                state = if (app.isEntertainment) StrokeState.NOW else StrokeState.OFF,
-                                onClick = { onSetAppDistraction(app.packageName, !app.isEntertainment) },
+                                icon = if (app.block != BlockType.NONE) "candado" else "candado_abierto",
+                                description = "Bloqueo de ${app.label}",
+                                state = if (app.block != BlockType.NONE) StrokeState.NOW else StrokeState.OFF,
+                                onClick = { editingAppPkg = app.packageName },
                             )
                         }
                     }
@@ -378,9 +355,9 @@ fun AppsPage(
                     AppList(
                         apps = shown,
                         visibleRows = rows,
-                        onClick = open,
-                        colorFor = { app -> if (isAllowed(app)) normal else dimmed },
-                        lockedFor = { app -> !isAllowed(app) },
+                        onClick = { onOpenApp(it.packageName) },
+                        colorFor = { app -> if (isLocked(app)) dimmed else normal },
+                        lockedFor = isLocked,
                         onLongClick = { app ->
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             editingAppPkg = app.packageName
@@ -390,28 +367,11 @@ fun AppsPage(
                         listState = listState,
                     )
                 }
-
-                val backAt = leisureBackAt(space, spaces, now)
-                if (backAt != null && shown.any { !isAllowed(it) }) {
-                    Row(
-                        Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .padding(bottom = 8.dp)
-                            .semantics(mergeDescendants = true) {
-                                contentDescription = "Ocio vuelve a las ${backAt.format(hhmm)}"
-                            },
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        DotIcon(DotIcons.relojArena, done = true, contentDescription = null, size = 18.dp)
-                        SmallLabel(backAt.format(hhmm), color = LauncherAccent)
-                    }
-                }
             }
         }
 
         // Minimal single-app category & lock sheet on long-press (zero explanatory grey text)
-        val editingApp = editingAppPkg?.let { pkg -> nonVaultApps.firstOrNull { it.packageName == pkg } }
+        val editingApp = editingAppPkg?.let { pkg -> apps.firstOrNull { it.packageName == pkg } }
         if (editingApp != null) {
             Box(
                 Modifier
@@ -432,9 +392,7 @@ fun AppsPage(
                             onSetAppCategory(editingApp.packageName, catId)
                             editingAppPkg = null
                         },
-                        onToggleDistraction = { isDistraction ->
-                            onSetAppDistraction(editingApp.packageName, isDistraction)
-                        },
+                        onSelectBlock = { type -> onSetAppBlock(editingApp.packageName, type) },
                         onClose = { editingAppPkg = null },
                     )
                 }
@@ -451,16 +409,7 @@ private fun RoundActionIcon(
     color: Color? = null,
     onClick: () -> Unit,
 ) {
-    Box(
-        Modifier
-            .size(36.dp)
-            .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
-    ) {
-        StrokeIcon(icon, state, 20.dp, color = color)
-    }
+    com.adrian.minimallauncher.feature.AppIconAction(icon, description, onClick, color = color ?: MaterialTheme.colorScheme.onSurfaceVariant, state = state)
 }
 
 @Composable
@@ -492,7 +441,7 @@ private fun AppCategorySheet(
     app: LauncherApp,
     categories: List<AppCategory>,
     onSelectCategory: (String) -> Unit,
-    onToggleDistraction: (Boolean) -> Unit,
+    onSelectBlock: (BlockType) -> Unit,
     onClose: () -> Unit,
 ) {
     val shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
@@ -519,12 +468,6 @@ private fun AppCategorySheet(
                 overflow = TextOverflow.Ellipsis,
             )
             RoundActionIcon(
-                icon = if (app.isEntertainment) "candado" else "candado_abierto",
-                description = "Bloquear app",
-                state = if (app.isEntertainment) StrokeState.NOW else StrokeState.OFF,
-                onClick = { onToggleDistraction(!app.isEntertainment) },
-            )
-            RoundActionIcon(
                 icon = "listo",
                 description = "Listo",
                 color = LauncherAccent,
@@ -544,14 +487,16 @@ private fun AppCategorySheet(
                 )
             }
         }
+        if (app.packageName !in NEVER_BLOCKED) {
+            SmallLabel("BLOQUEO")
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BLOCK_LABELS.forEach { (type, label) ->
+                    ModuleChip(label.uppercase(spanish), selected = app.block == type, onClick = { onSelectBlock(type) })
+                }
+            }
+        }
     }
-}
-
-/** When entertainment opens again, or null if the current space already allows it. */
-private fun leisureBackAt(space: Space, spaces: List<Space>, now: LocalDateTime): LocalTime? {
-    if (AppGroup.ENTERTAINMENT in space.availableGroups) return null
-    val time = now.toLocalTime()
-    return spaces.filter { AppGroup.ENTERTAINMENT in it.availableGroups }
-        .map { it.startsAt }
-        .minByOrNull { start -> Duration.between(time, start).let { if (it.isNegative) it.plusDays(1) else it } }
 }

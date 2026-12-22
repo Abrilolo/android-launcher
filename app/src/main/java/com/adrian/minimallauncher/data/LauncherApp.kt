@@ -4,7 +4,7 @@ enum class AppSection { ESSENTIAL, ENTERTAINMENT, GAMES, OTHER, VAULT }
 
 /**
  * A user-editable app category in the swipe-up App Drawer (e.g. Esenciales, Escuela, Entretenimiento, Juegos, Todas).
- * When [isDistraction] is true, apps in this category require the pause when the current phase/space blocks leisure.
+ * When [isDistraction] is true, its apps are hidden during the schedules unless they have a block of their own.
  * When [visible] is true, the category tab is shown in the App Drawer.
  */
 data class AppCategory(
@@ -27,7 +27,6 @@ data class LauncherApp(
     val label: String,
     val section: AppSection,
     val isEntertainment: Boolean,
-    val isVault: Boolean = false,
     val categoryId: String = when (section) {
         AppSection.ESSENTIAL -> "apps"
         AppSection.ENTERTAINMENT -> "entertainment"
@@ -35,6 +34,9 @@ data class LauncherApp(
         AppSection.OTHER -> "all"
         AppSection.VAULT -> "vault"
     },
+    /** A bank app: only inside Bancos, behind the fingerprint. */
+    val isVault: Boolean = section == AppSection.VAULT,
+    val block: BlockType = BlockType.NONE,
 ) {
     val isEssential: Boolean get() = section == AppSection.ESSENTIAL
 }

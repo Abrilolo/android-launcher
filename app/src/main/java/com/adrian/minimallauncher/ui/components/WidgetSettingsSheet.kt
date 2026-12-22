@@ -55,8 +55,6 @@ fun WidgetSettingsSheet(
     now: LocalDateTime,
     onSave: (Float) -> Unit,
     onDismiss: () -> Unit,
-    /** Opens the widget's own settings (Asistentes IA: which apps, their order, names). */
-    onMore: (() -> Unit)? = null,
 ) {
     var alpha by remember(stack.id) { mutableFloatStateOf(stack.bgAlpha) }
     val first = stack.widgetIds.firstOrNull().orEmpty()
@@ -84,7 +82,7 @@ fun WidgetSettingsSheet(
 
                 // Preview at the widget's own proportions, over the page's black.
                 val cols = (if (stack.w > 0) stack.w else if (stack.span >= 2) 4 else 2).coerceIn(1, GRID_COLUMNS)
-                val rows = (if (stack.h > 0) stack.h else if (stack.span >= 2 && stack.widgetIds == listOf("notes")) 1 else 2).coerceIn(1, 3)
+                val rows = (if (stack.h > 0) stack.h else 2).coerceIn(1, 3)
                 Box(
                     Modifier
                         .fillMaxWidth()
@@ -116,16 +114,6 @@ fun WidgetSettingsSheet(
                         inactiveTrackColor = Color(0xFF3A3A3A),
                     ),
                 )
-
-                if (onMore != null) {
-                    Row(
-                        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onMore).padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        SmallLabel("APPS Y ORDEN", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
-                        SmallLabel("›", color = MaterialTheme.colorScheme.onSurface)
-                    }
-                }
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SheetButton("CANCELAR", filled = false, onClick = onDismiss, modifier = Modifier.weight(1f))

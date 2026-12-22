@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_block_label">Bloqueo de apps</string>
+    <string name="app_block_description">Bloquea en todo el teléfono las apps que elegiste, según tu horario y tu tiempo diario. Usa este permiso solo para saber qué apps están a la vista y para proteger esta pantalla; no guarda lo que muestran.</string>
+</resources>

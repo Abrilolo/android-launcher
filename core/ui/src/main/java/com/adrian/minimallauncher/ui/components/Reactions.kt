@@ -20,7 +20,7 @@ import androidx.compose.ui.platform.LocalView
 /**
  * Feedback for relevant actions: a short vibration when marking or saving, a double one when
  * something is finished, and a "no" when an action can't be done. Off when the user turns
- * vibration off in Módulos.
+ * vibration off in Configuración.
  */
 class Reactions(private val view: View?, private val enabled: Boolean) {
     fun tick() = feel(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)

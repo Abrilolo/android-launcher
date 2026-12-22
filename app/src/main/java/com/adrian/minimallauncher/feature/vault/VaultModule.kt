@@ -39,7 +39,6 @@ import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import com.adrian.minimallauncher.data.BankApps
 import com.adrian.minimallauncher.data.LauncherApp
 import com.adrian.minimallauncher.feature.CardFill
 import com.adrian.minimallauncher.feature.CardLine
@@ -48,7 +47,6 @@ import com.adrian.minimallauncher.feature.ModuleHeader
 import com.adrian.minimallauncher.feature.SmallLabel
 import com.adrian.minimallauncher.ui.BiometricHelper
 import com.adrian.minimallauncher.ui.components.DotMatrixText
-import com.adrian.minimallauncher.ui.components.FingerprintIcon
 import kotlinx.coroutines.delay
 
 private val lockChoices = listOf(30, 45, 60, 120)

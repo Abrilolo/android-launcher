@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,14 +34,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,10 +47,12 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -84,45 +82,33 @@ import com.adrian.minimallauncher.feature.CardFill
 import com.adrian.minimallauncher.feature.CardLine
 import com.adrian.minimallauncher.feature.LauncherAccent
 import com.adrian.minimallauncher.feature.SmallLabel
-import com.adrian.minimallauncher.feature.ai.AI_STRIP
-import com.adrian.minimallauncher.feature.ai.AiApp
-import com.adrian.minimallauncher.feature.ai.AiWidget
-import com.adrian.minimallauncher.feature.ai.LocalAiReplay
-import com.adrian.minimallauncher.feature.exercise.ExerciseWidget
-import com.adrian.minimallauncher.feature.vault.VaultWidget
 import com.adrian.minimallauncher.ui.AlarmTile
 import com.adrian.minimallauncher.ui.ClockTile
 import com.adrian.minimallauncher.ui.GRID_CELL_HEIGHT
 import com.adrian.minimallauncher.ui.GRID_GAP
 import com.adrian.minimallauncher.ui.HomeData
-import com.adrian.minimallauncher.ui.MealsTile
-import com.adrian.minimallauncher.ui.NoteTile
 import com.adrian.minimallauncher.ui.Tile
-import com.adrian.minimallauncher.ui.WaterTile
 import com.adrian.minimallauncher.ui.WorldTile
 import java.time.LocalDateTime
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import com.adrian.minimallauncher.feature.vault.VaultWidget
 
 private val TileShape = RoundedCornerShape(26.dp)
 
-/** How long the Bancos padlock shows itself opening before the fingerprint prompt comes up. */
+/** How long the padlock takes to open before the fingerprint is asked. */
 private const val VAULT_OPEN_MS = 450L
 
 val WIDGET_LABELS = mapOf(
     "clock" to "Reloj",
-    "water" to "Agua",
     "alarms" to "Alarma",
-    "finance" to "Finanzas",
-    "diet" to "Dieta",
     "world" to "Reloj Mundial",
     "vault" to "Bancos",
-    "notes" to "Nota Fijada",
-    AI_STRIP to "Asistentes IA",
-    "routine" to "Rutinas",
-) + com.adrian.minimallauncher.feature.exercise.ExerciseWidgets.labels + com.adrian.minimallauncher.feature.finance.FinanceWidgets.labels + AiApp.entries.associate { it.widgetId to it.label }
+)
 
 /**
  * A customizable tile or smart stack of tiles on the home screen.
@@ -182,14 +168,6 @@ fun WidgetStackTile(
     var showStackEditor by remember { mutableStateOf(false) }
 
     val pagerState = rememberPagerState(pageCount = { stack.widgetIds.size })
-    // Swiping the stack onto a widget counts as it coming into view (assistant icons animate then).
-    val outerReplay = LocalAiReplay.current
-    val shows = remember { mutableStateMapOf<Int, Int>() }
-    val firstSettle = remember { booleanArrayOf(true) }
-    LaunchedEffect(pagerState.settledPage) {
-        if (firstSettle[0]) { firstSettle[0] = false; return@LaunchedEffect }
-        shows[pagerState.settledPage] = (shows[pagerState.settledPage] ?: 0) + 1
-    }
 
     val shownIndex = pagerState.currentPage.coerceIn(0, (stack.widgetIds.size - 1).coerceAtLeast(0))
     val activeWidget = stack.widgetIds.getOrNull(shownIndex) ?: ""
@@ -209,6 +187,7 @@ fun WidgetStackTile(
         Box(
             Modifier
                 .fillMaxSize()
+                .clip(TileShape)
                 .background(CardFill.copy(alpha = stack.bgAlpha), TileShape)
                 .border(if (isMergeTarget) 2.dp else 1.dp, borderColor.copy(alpha = if (isMergeTarget) 1f else stack.bgAlpha), TileShape),
         ) {
@@ -220,7 +199,31 @@ fun WidgetStackTile(
                         userScrollEnabled = !isEditMode && !isSelected,
                     ) { page ->
                         val widgetId = stack.widgetIds.getOrNull(page) ?: return@HorizontalPager
-                        CompositionLocalProvider(LocalAiReplay provides outerReplay + (shows[page] ?: 0)) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val pageOffset = abs((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
+                                        .coerceIn(0f, 1f)
+                                    if (!off && pageOffset > 0.005f) {
+                                        val blurPx = pageOffset * 16.dp.toPx()
+                                        renderEffect = if (blurPx > 0.5f) {
+                                            BlurEffect(blurPx, blurPx, TileMode.Decal)
+                                        } else {
+                                            null
+                                        }
+                                        alpha = 1f - (pageOffset * 0.45f)
+                                        val s = 1f - (pageOffset * 0.08f)
+                                        scaleX = s
+                                        scaleY = s
+                                    } else {
+                                        renderEffect = null
+                                        alpha = 1f
+                                        scaleX = 1f
+                                        scaleY = 1f
+                                    }
+                                },
+                        ) {
                             WidgetContent(widgetId, data, now, onOpenModule, onLongClick, padded = padded)
                         }
                     }
@@ -326,8 +329,6 @@ fun WidgetStackTile(
             stack = stack,
             data = data,
             now = now,
-            // The strip's apps, order and names live in its module settings.
-            onMore = if (AI_STRIP in stack.widgetIds) ({ showSettings = false; onOpenModule("settings:ai") }) else null,
             onSave = { alpha -> onSetAlpha(alpha); showSettings = false },
             onDismiss = { showSettings = false },
         )
@@ -607,7 +608,7 @@ private fun StackEditorDialog(
         pageCount = { totalPages },
     )
     val cols = (if (stack.w > 0) stack.w else if (stack.span >= 2) 4 else 2).coerceIn(1, GRID_COLUMNS)
-    val rows = (if (stack.h > 0) stack.h else if (stack.span >= 2 && stack.widgetIds == listOf("notes")) 1 else 2).coerceIn(1, 3)
+    val rows = (if (stack.h > 0) stack.h else 2).coerceIn(1, 3)
     val previewHeight = GRID_CELL_HEIGHT * rows + GRID_GAP * (rows - 1)
     val currentTitle = stack.widgetIds.getOrNull(pagerState.currentPage)?.let { WIDGET_LABELS[it] ?: it } ?: "Agregar widget"
 
@@ -802,18 +803,6 @@ fun WidgetContent(
     when (widgetId) {
         "clock" -> ClockTile(now, fillMod, { onOpenModule("alarms") }, onLongClick, padded = padded)
         "alarms" -> AlarmTile(now, fillMod, onClick, onLongClick)
-        in com.adrian.minimallauncher.feature.exercise.ExerciseWidgets.ids ->
-            ExerciseWidget(widgetId, data.exercise, data.settings.exerciseStart, fillMod, onOpenModule, onLongClick)
-        in com.adrian.minimallauncher.feature.finance.FinanceWidgets.ids -> com.adrian.minimallauncher.feature.finance.FinanceWidget(
-            widgetId,
-            com.adrian.minimallauncher.feature.finance.FinanceWidgetData(
-                data.finance, data.money, com.adrian.minimallauncher.feature.finance.FinancePlan.decode(data.settings.financePlan),
-                data.settings.savingGoal, data.receivables, now.toLocalDate(), data.accounts,
-            ),
-            fillMod, onOpenModule, onLongClick,
-        )
-        "diet" -> MealsTile(data.records.completedHabits, now, data.settings.meals, data.onSetHabit, fillMod, onClick, onLongClick)
-        "water" -> WaterTile(data.records.completedHabits, now, data.settings, data.onSetHabit, fillMod, { onOpenModule("diet") }, onLongClick)
         "world" -> WorldTile(data.settings.worldZones, fillMod, onClick, onLongClick)
         "vault" -> {
             // Tapping plays the padlock opening, then asks for the fingerprint.
@@ -821,18 +810,12 @@ fun WidgetContent(
             val scope = rememberCoroutineScope()
             Tile(fillMod, { opening++; scope.launch { delay(VAULT_OPEN_MS); onClick() } }, onLongClick) { VaultWidget(opening) }
         }
-        "notes" -> NoteTile(data.records.notes, onClick, onLongClick)
-        "routine" -> RoutineTile(data.routine, fillMod, onOpenModule, onLongClick)
-        // Each assistant opens its own app, so the widget gets the launcher's routes ("app:…") instead of a module.
-        AI_STRIP -> AiWidget(widgetId, data.settings, data.ai, onOpenModule, onLongClick, fillMod)
-        else -> if (AiApp.fromWidget(widgetId) != null) AiWidget(widgetId, data.settings, data.ai, onOpenModule, onLongClick, fillMod) else {
-            Tile(fillMod, onClick, onLongClick) {
-                Text(
-                    WIDGET_LABELS[widgetId] ?: widgetId.uppercase(),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
+        else -> Tile(fillMod, onClick, onLongClick) {
+            Text(
+                WIDGET_LABELS[widgetId] ?: widgetId.uppercase(),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
         }
     }
 }
