@@ -77,6 +77,15 @@ Funcionalidad: falta mucho trabajo (aprobación general del boceto, 2026-10-29).
 - [ ] Pruebas, cerrado y abajo: simular llegar/salir por lugar, el WhatsApp general (teléfono y mensaje por defecto), pago de prueba, probar WhatsApp y abrir accesibilidad. **Por validar.**
 - [ ] Falta: la lista de apps de audio muestra todas las apps (no filtra las de audio); el WhatsApp general quedó en Pruebas y quizá deba ir en su propio lugar; el permiso no se vuelve a revisar al regresar de Ajustes del sistema; no se ve en mapa dónde quedó fijado un lugar ni su radio; la papelera de lugar no pide confirmar; el resumen de registros del panel viejo ya no existe.
 
+### Comida · widgets (2026-11-13)
+
+Boceto aprobado ("Sí, prográmalos", 2026-11-13): canvas "Widgets de Comida". Programado en `feature/food/FoodWidgets.kt`; instalado en el S24+, **por validar**.
+
+- [ ] Hoy (`diet_today`, nuevo): kcal que quedan en su color (verde, azul, ámbar, rosa), anillo con lo comido, proteína (salvia) y fibra (celeste).
+- [ ] Comidas (`diet`, el que ya estaba): íconos de línea por comida (tazón, pollo, wrap, sopa), hora y estado; ✓ marca la siguiente sin abrir la app.
+- [ ] Agua (`water`, el que ya estaba): vasos con borde ovalado y agua con ola; + llena el siguiente.
+- [ ] Los tres en 4×2, 2×2 y 4×1, con etiqueta corta y marco de color sobre fondo transparente.
+
 ### Ejercicio · widgets (2026-11-13)
 
 Boceto aprobado ("Sí, prográmalos", 2026-11-13): canvas "Widgets de Ejercicio". Programado en `feature/exercise/ExerciseWidget.kt`; instalado en el S24+, **por validar**.

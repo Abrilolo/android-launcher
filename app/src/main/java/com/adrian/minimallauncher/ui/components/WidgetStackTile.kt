@@ -16,10 +16,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,10 +38,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,10 +48,12 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -75,50 +75,49 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.zIndex
+import com.adrian.minimallauncher.data.GRID_COLUMNS
+import com.adrian.minimallauncher.data.GridSize
 import com.adrian.minimallauncher.data.WidgetStackConfig
 import com.adrian.minimallauncher.data.defaultBgAlpha
 import com.adrian.minimallauncher.feature.CardFill
 import com.adrian.minimallauncher.feature.CardLine
 import com.adrian.minimallauncher.feature.LauncherAccent
-import com.adrian.minimallauncher.feature.ai.AI_STRIP
-import com.adrian.minimallauncher.feature.ai.AiApp
-import com.adrian.minimallauncher.feature.ai.AiWidget
-import com.adrian.minimallauncher.feature.ai.LocalAiReplay
-import com.adrian.minimallauncher.feature.exercise.ExerciseWidget
-import com.adrian.minimallauncher.feature.vault.VaultWidget
+import com.adrian.minimallauncher.feature.SmallLabel
 import com.adrian.minimallauncher.ui.AlarmTile
 import com.adrian.minimallauncher.ui.ClockTile
 import com.adrian.minimallauncher.ui.GRID_CELL_HEIGHT
 import com.adrian.minimallauncher.ui.GRID_GAP
 import com.adrian.minimallauncher.ui.HomeData
-import com.adrian.minimallauncher.ui.MealsTile
-import com.adrian.minimallauncher.ui.NoteTile
 import com.adrian.minimallauncher.ui.Tile
-import com.adrian.minimallauncher.ui.WaterTile
 import com.adrian.minimallauncher.ui.WorldTile
 import java.time.LocalDateTime
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.delay
+import com.adrian.minimallauncher.SystemWidgets
+import com.adrian.minimallauncher.data.hasSystemWidget
+import com.adrian.minimallauncher.data.isSystemWidget
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import com.adrian.minimallauncher.feature.vault.VaultWidget
 
 private val TileShape = RoundedCornerShape(26.dp)
 
-/** How long the Bancos padlock shows itself opening before the fingerprint prompt comes up. */
+/** How long the padlock takes to open before the fingerprint is asked. */
 private const val VAULT_OPEN_MS = 450L
 
 val WIDGET_LABELS = mapOf(
     "clock" to "Reloj",
-    "water" to "Agua",
     "alarms" to "Alarma",
-    "finance" to "Finanzas",
-    "diet" to "Dieta",
     "world" to "Reloj Mundial",
     "vault" to "Bancos",
-    "notes" to "Nota Fijada",
-    AI_STRIP to "Asistentes IA",
-    "routine" to "Rutinas",
-) + com.adrian.minimallauncher.feature.exercise.ExerciseWidgets.labels + com.adrian.minimallauncher.feature.finance.FinanceWidgets.labels + AiApp.entries.associate { it.widgetId to it.label }
+)
+
+/** A widget's name; the ones of other apps bring theirs. */
+fun widgetLabel(widgetId: String): String =
+    WIDGET_LABELS[widgetId] ?: if (isSystemWidget(widgetId)) SystemWidgets.label(widgetId) else widgetId
 
 /**
  * A customizable tile or smart stack of tiles on the home screen.
@@ -178,18 +177,10 @@ fun WidgetStackTile(
     var showStackEditor by remember { mutableStateOf(false) }
 
     val pagerState = rememberPagerState(pageCount = { stack.widgetIds.size })
-    // Swiping the stack onto a widget counts as it coming into view (assistant icons animate then).
-    val outerReplay = LocalAiReplay.current
-    val shows = remember { mutableStateMapOf<Int, Int>() }
-    val firstSettle = remember { booleanArrayOf(true) }
-    LaunchedEffect(pagerState.settledPage) {
-        if (firstSettle[0]) { firstSettle[0] = false; return@LaunchedEffect }
-        shows[pagerState.settledPage] = (shows[pagerState.settledPage] ?: 0) + 1
-    }
 
     val shownIndex = pagerState.currentPage.coerceIn(0, (stack.widgetIds.size - 1).coerceAtLeast(0))
     val activeWidget = stack.widgetIds.getOrNull(shownIndex) ?: ""
-    val activeLabel = WIDGET_LABELS[activeWidget] ?: activeWidget.uppercase()
+    val activeLabel = widgetLabel(activeWidget)
     val padded = stack.widgetIds.size > 1 || stack.bgAlpha > 0f
 
     Box(
@@ -205,6 +196,7 @@ fun WidgetStackTile(
         Box(
             Modifier
                 .fillMaxSize()
+                .clip(TileShape)
                 .background(CardFill.copy(alpha = stack.bgAlpha), TileShape)
                 .border(if (isMergeTarget) 2.dp else 1.dp, borderColor.copy(alpha = if (isMergeTarget) 1f else stack.bgAlpha), TileShape),
         ) {
@@ -214,9 +206,35 @@ fun WidgetStackTile(
                         state = pagerState,
                         modifier = Modifier.fillMaxSize(),
                         userScrollEnabled = !isEditMode && !isSelected,
+                        // Widgets of other apps stay loaded while swiped away; rebuilding their view flickers and loses its scroll.
+                        beyondViewportPageCount = if (stack.hasSystemWidget) stack.widgetIds.size else 0,
                     ) { page ->
                         val widgetId = stack.widgetIds.getOrNull(page) ?: return@HorizontalPager
-                        CompositionLocalProvider(LocalAiReplay provides outerReplay + (shows[page] ?: 0)) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val pageOffset = abs((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
+                                        .coerceIn(0f, 1f)
+                                    if (!off && pageOffset > 0.005f) {
+                                        val blurPx = pageOffset * 16.dp.toPx()
+                                        renderEffect = if (blurPx > 0.5f) {
+                                            BlurEffect(blurPx, blurPx, TileMode.Decal)
+                                        } else {
+                                            null
+                                        }
+                                        alpha = 1f - (pageOffset * 0.45f)
+                                        val s = 1f - (pageOffset * 0.08f)
+                                        scaleX = s
+                                        scaleY = s
+                                    } else {
+                                        renderEffect = null
+                                        alpha = 1f
+                                        scaleX = 1f
+                                        scaleY = 1f
+                                    }
+                                },
+                        ) {
                             WidgetContent(widgetId, data, now, onOpenModule, onLongClick, padded = padded)
                         }
                     }
@@ -264,7 +282,7 @@ fun WidgetStackTile(
                     },
             )
             // One UI style resize frame: thin gray border + 4 thick white corner L-brackets.
-            ResizeCornerFrame(Modifier.fillMaxSize())
+            ResizeCornerFrame(Modifier.fillMaxSize(), showTopLeft = !isEditMode)
         }
 
         // In full-page edit mode, also show the white circle with red minus at the top-left corner.
@@ -272,7 +290,7 @@ fun WidgetStackTile(
             MinusBadge(
                 contentDescription = "Quitar ${activeLabel.lowercase()}",
                 onClick = { onRemoveWidget(activeWidget) },
-                modifier = Modifier.align(Alignment.TopStart).offset((-6).dp, (-6).dp),
+                modifier = Modifier.align(Alignment.TopStart).offset((-6).dp, (-6).dp).zIndex(2f),
             )
         }
 
@@ -302,6 +320,7 @@ fun WidgetStackTile(
     if (showStackEditor) {
         StackEditorDialog(
             stack = stack,
+            initialPage = shownIndex,
             data = data,
             now = now,
             onRemoveWidget = { widgetId ->
@@ -321,8 +340,6 @@ fun WidgetStackTile(
             stack = stack,
             data = data,
             now = now,
-            // The strip's apps, order and names live in its module settings.
-            onMore = if (AI_STRIP in stack.widgetIds) ({ showSettings = false; onOpenModule("settings:ai") }) else null,
             onSave = { alpha -> onSetAlpha(alpha); showSettings = false },
             onDismiss = { showSettings = false },
         )
@@ -333,7 +350,7 @@ fun WidgetStackTile(
  * One UI resize frame around a selected widget: thin gray outline with 4 thick white rounded corner brackets.
  */
 @Composable
-private fun ResizeCornerFrame(modifier: Modifier = Modifier) {
+private fun ResizeCornerFrame(modifier: Modifier = Modifier, showTopLeft: Boolean = true) {
     Canvas(modifier) {
         val w = size.width
         val h = size.height
@@ -377,21 +394,23 @@ private fun ResizeCornerFrame(modifier: Modifier = Modifier) {
         }
 
         val bracketStroke = Stroke(thick, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        drawPath(tl, white, style = bracketStroke)
+        if (showTopLeft) drawPath(tl, white, style = bracketStroke)
         drawPath(tr, white, style = bracketStroke)
         drawPath(br, white, style = bracketStroke)
         drawPath(bl, white, style = bracketStroke)
     }
 }
 
-/** White circle with a red horizontal minus bar, as in One UI's stack editor. */
+/** White circle with a horizontal minus bar, drawn cleanly in the foreground of the widget corner. */
 @Composable
 fun MinusBadge(contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier
+            .zIndex(2f)
             .size(26.dp)
-            .shadow(4.dp, CircleShape)
             .background(Color(0xFFF2F2F2), CircleShape)
+            .border(1.5.dp, Color(0xFF28282C), CircleShape)
+            .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
@@ -581,12 +600,13 @@ private fun PopupActionItem(
 
 /**
  * Stack editor modal (Image 2): rounded dark container showing a horizontal carousel of the stack's
- * widgets as live previews (each with a top-left white/red minus badge to remove it) and a '+' card
- * at the end to add another widget to the stack, plus page indicator dots at the bottom.
+ * widgets as live previews at the stack's current grid proportions (each with a top-left minus badge
+ * to remove it) and a '+' card at the end to add another widget to the stack, plus page indicator dots.
  */
 @Composable
 private fun StackEditorDialog(
     stack: WidgetStackConfig,
+    initialPage: Int,
     data: HomeData,
     now: LocalDateTime,
     onRemoveWidget: (String) -> Unit,
@@ -594,9 +614,14 @@ private fun StackEditorDialog(
     onDismiss: () -> Unit,
 ) {
     val totalPages = stack.widgetIds.size + 1
-    val pagerState = rememberPagerState(pageCount = { totalPages })
-    val rows = stack.h.coerceIn(1, 3)
+    val pagerState = rememberPagerState(
+        initialPage = initialPage.coerceIn(0, (totalPages - 1).coerceAtLeast(0)),
+        pageCount = { totalPages },
+    )
+    val cols = (if (stack.w > 0) stack.w else if (stack.span >= 2) 4 else 2).coerceIn(1, GRID_COLUMNS)
+    val rows = (if (stack.h > 0) stack.h else 2).coerceIn(1, 3)
     val previewHeight = GRID_CELL_HEIGHT * rows + GRID_GAP * (rows - 1)
+    val currentTitle = stack.widgetIds.getOrNull(pagerState.currentPage)?.let { widgetLabel(it) } ?: "Agregar widget"
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
@@ -608,65 +633,73 @@ private fun StackEditorDialog(
         ) {
             Column(
                 Modifier
-                    .fillMaxWidth(0.90f)
-                    .fillMaxHeight(0.60f)
+                    .fillMaxWidth(0.94f)
+                    .height(previewHeight + 132.dp)
                     .background(Color(0xFF28282C), RoundedCornerShape(36.dp))
                     .border(1.dp, Color(0xFF3C3C42), RoundedCornerShape(36.dp))
                     // Consume taps inside the card so they don't dismiss the dialog.
                     .pointerInput(Unit) { detectTapGestures { } }
-                    .padding(vertical = 24.dp),
+                    .padding(vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                Box(Modifier.height(12.dp))
+                SmallLabel(
+                    "${currentTitle.uppercase()} · ${cols}×$rows",
+                    color = Color(0xFFEAEAEA),
+                    maxLines = 1,
+                )
 
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 34.dp),
-                    pageSpacing = 16.dp,
+                    contentPadding = PaddingValues(horizontal = 18.dp),
+                    pageSpacing = 12.dp,
                 ) { page ->
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        // Size the preview card to match the stack's actual grid proportion (2×2 square vs 4×2 wide vs 4×1 strip).
+                        val innerAvail = (maxWidth - 20.dp).coerceAtLeast(140.dp)
+                        val previewWidth = if (cols >= GRID_COLUMNS) {
+                            innerAvail
+                        } else {
+                            ((innerAvail - GRID_GAP) * cols / GRID_COLUMNS.toFloat()).coerceIn(156.dp, 184.dp)
+                        }
+
                         if (page < stack.widgetIds.size) {
                             val widgetId = stack.widgetIds[page]
-                            val label = WIDGET_LABELS[widgetId] ?: widgetId
+                            val label = widgetLabel(widgetId)
                             val bg = if (widgetId == "clock" && stack.bgAlpha == 0f) 0f else stack.bgAlpha.coerceAtLeast(defaultBgAlpha(listOf(widgetId)))
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .border(1.dp, Color(0xFF606066), RoundedCornerShape(30.dp))
-                                    .padding(8.dp),
-                            ) {
+                            // Outer unbordered Box gives room for the top-left MinusBadge so no border crosses through it.
+                            Box(Modifier.width(previewWidth + 20.dp).padding(10.dp)) {
                                 Box(
                                     Modifier
                                         .fillMaxWidth()
                                         .height(previewHeight)
-                                        .widgetCard(bg),
+                                        .clip(TileShape)
+                                        .background(CardFill.copy(alpha = bg), TileShape)
+                                        .border(1.dp, Color(0xFF606066), TileShape),
                                 ) {
-                                    WidgetContent(widgetId, data, now, {}, {}, padded = bg > 0f || stack.widgetIds.size > 1)
+                                    CompositionLocalProvider(LocalWidgetSample provides GridSize(cols, stack.h.coerceAtLeast(rows))) {
+                                        WidgetContent(widgetId, data, now, {}, {}, padded = bg > 0f || stack.widgetIds.size > 1)
+                                    }
                                     // Swallow taps inside the preview so it doesn't open the module while editing the stack.
                                     Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { } })
                                 }
                                 MinusBadge(
                                     contentDescription = "Quitar $label de la pila",
                                     onClick = { onRemoveWidget(widgetId) },
-                                    modifier = Modifier.align(Alignment.TopStart).offset((-12).dp, (-12).dp),
+                                    modifier = Modifier.align(Alignment.TopStart).offset((-7).dp, (-7).dp),
                                 )
                             }
                         } else {
-                            // Final card: '+' to add another widget to this stack.
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .border(1.dp, Color(0xFF606066), RoundedCornerShape(30.dp))
-                                    .padding(8.dp),
-                            ) {
+                            // Final card: '+' to add another widget to this stack, at the exact same stack proportions.
+                            Box(Modifier.width(previewWidth + 20.dp).padding(10.dp)) {
                                 Box(
                                     Modifier
                                         .fillMaxWidth()
                                         .height(previewHeight)
                                         .clip(TileShape)
                                         .background(Color(0xFF18181C), TileShape)
+                                        .border(1.dp, Color(0xFF606066), TileShape)
                                         .clickable(role = Role.Button, onClick = onAddWidget)
                                         .semantics { contentDescription = "Agregar widget a la pila" },
                                     contentAlignment = Alignment.Center,
@@ -780,21 +813,13 @@ fun WidgetContent(
 ) {
     val fillMod = Modifier.fillMaxSize()
     val onClick = { onOpenModule(widgetId) }
+    if (isSystemWidget(widgetId)) {
+        SystemWidgetTile(widgetId, data, fillMod)
+        return
+    }
     when (widgetId) {
         "clock" -> ClockTile(now, fillMod, { onOpenModule("alarms") }, onLongClick, padded = padded)
         "alarms" -> AlarmTile(now, fillMod, onClick, onLongClick)
-        in com.adrian.minimallauncher.feature.exercise.ExerciseWidgets.ids ->
-            ExerciseWidget(widgetId, data.exercise, data.settings.exerciseStart, fillMod, onOpenModule, onLongClick)
-        in com.adrian.minimallauncher.feature.finance.FinanceWidgets.ids -> com.adrian.minimallauncher.feature.finance.FinanceWidget(
-            widgetId,
-            com.adrian.minimallauncher.feature.finance.FinanceWidgetData(
-                data.finance, data.money, com.adrian.minimallauncher.feature.finance.FinancePlan.decode(data.settings.financePlan),
-                data.settings.savingGoal, data.receivables, now.toLocalDate(), data.accounts,
-            ),
-            fillMod, onOpenModule, onLongClick,
-        )
-        "diet" -> MealsTile(data.records.completedHabits, now, data.settings.meals, data.onSetHabit, fillMod, onClick, onLongClick)
-        "water" -> WaterTile(data.records.completedHabits, now, data.settings, data.onSetHabit, fillMod, { onOpenModule("diet") }, onLongClick)
         "world" -> WorldTile(data.settings.worldZones, fillMod, onClick, onLongClick)
         "vault" -> {
             // Tapping plays the padlock opening, then asks for the fingerprint.
@@ -802,18 +827,12 @@ fun WidgetContent(
             val scope = rememberCoroutineScope()
             Tile(fillMod, { opening++; scope.launch { delay(VAULT_OPEN_MS); onClick() } }, onLongClick) { VaultWidget(opening) }
         }
-        "notes" -> NoteTile(data.records.notes, onClick, onLongClick)
-        "routine" -> RoutineTile(data.routine, fillMod, onOpenModule, onLongClick)
-        // Each assistant opens its own app, so the widget gets the launcher's routes ("app:…") instead of a module.
-        AI_STRIP -> AiWidget(widgetId, data.settings, data.ai, onOpenModule, onLongClick, fillMod)
-        else -> if (AiApp.fromWidget(widgetId) != null) AiWidget(widgetId, data.settings, data.ai, onOpenModule, onLongClick, fillMod) else {
-            Tile(fillMod, onClick, onLongClick) {
-                Text(
-                    WIDGET_LABELS[widgetId] ?: widgetId.uppercase(),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
+        else -> Tile(fillMod, onClick, onLongClick) {
+            Text(
+                widgetLabel(widgetId),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
         }
     }
 }

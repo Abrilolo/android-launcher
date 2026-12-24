@@ -10,12 +10,12 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.verticalScroll
@@ -39,8 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -61,8 +59,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -76,31 +72,34 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.adrian.minimallauncher.data.GRID_COLUMNS
 import com.adrian.minimallauncher.data.GridSize
+import com.adrian.minimallauncher.data.isSystemWidget
 import com.adrian.minimallauncher.data.HomePage
 import com.adrian.minimallauncher.data.HomePages
 import com.adrian.minimallauncher.data.PageKind
 import com.adrian.minimallauncher.data.WidgetStackConfig
-import com.adrian.minimallauncher.data.catalogSizesFor
 import com.adrian.minimallauncher.data.defaultBgAlpha
+import com.adrian.minimallauncher.data.sizesFor
 import com.adrian.minimallauncher.feature.CardFill
 import com.adrian.minimallauncher.feature.CardLine
 import com.adrian.minimallauncher.feature.ModuleHeader
 import com.adrian.minimallauncher.feature.SearchField
 import com.adrian.minimallauncher.feature.SmallLabel
-import com.adrian.minimallauncher.feature.ai.LocalAiReplay
 import com.adrian.minimallauncher.ui.components.GearLineIcon
-import com.adrian.minimallauncher.ui.components.WIDGET_LABELS
+import com.adrian.minimallauncher.ui.components.LocalWidgetSample
+import com.adrian.minimallauncher.OfferedWidget
+import com.adrian.minimallauncher.SystemWidgets
+import com.adrian.minimallauncher.ui.components.widgetLabel
 import com.adrian.minimallauncher.ui.components.WidgetContent
 import com.adrian.minimallauncher.ui.components.widgetCard
 import java.time.LocalDateTime
-import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -158,7 +157,6 @@ fun HomePagesHost(
     onAddPage: (atStart: Boolean) -> String,
     onDeletePage: (String) -> Unit,
     onSetMain: (String) -> Unit,
-    onRestoreWeek: () -> Unit,
     onAddWidget: (pageId: String, widgetId: String, stackId: String?, size: GridSize, at: Pair<Int, Int>?) -> Unit,
     onSettings: () -> Unit,
     drawer: AppsDrawerState? = null,
@@ -179,11 +177,6 @@ fun HomePagesHost(
     var hostWidth by remember { mutableStateOf(0) }
     val density = LocalDensity.current
     val pageCount by rememberUpdatedState(list.size)
-
-    // Times each page was landed on; its assistant widgets animate on every arrival.
-    val arrivals = remember { mutableStateMapOf<String, Int>() }
-    val settledId = list.getOrNull(pagerState.settledPage - offset)?.id
-    LaunchedEffect(settledId) { settledId?.let { arrivals[it] = (arrivals[it] ?: 0) + 1 } }
 
     LaunchedEffect(pagerState.currentPage, editMode, list) {
         list.getOrNull(pagerState.currentPage - offset)?.let { currentId = it.id }
@@ -264,7 +257,6 @@ fun HomePagesHost(
                     val selectedStack = remember { mutableStateOf<String?>(null) }
                     CompositionLocalProvider(
                         LocalPageId provides page?.id,
-                        LocalAiReplay provides (page?.id?.let { arrivals[it] } ?: 0),
                         LocalTouchOnWidget provides touchOnWidget,
                         LocalSelectedStack provides selectedStack,
                     ) {
@@ -283,9 +275,6 @@ fun HomePagesHost(
                                     list.getOrNull(idx - 1)?.let { currentId = it.id } ?: list.getOrNull(idx + 1)?.let { currentId = it.id }
                                     onDeletePage(page.id)
                                 },
-                                // Pages with widgets stay interactive (their stacks have edit controls).
-                                // A tap on Semana leaves edit mode.
-                                onTapPage = if (page.kind.hasWidgets) null else ({ editMode = false }),
                             ) {
                                 pageContent(page, PageScope(true, enterEdit, { stack -> catalogTarget = CatalogTarget(page.id, stack) }, goToMain, { editMode = false }))
                             }
@@ -305,26 +294,28 @@ fun HomePagesHost(
                 }
                 AnimatedVisibility(editMode) {
                     EditToolbar(
-                        weekDeleted = list.none { it.kind == PageKind.WEEK },
                         onWidgets = {
-                            val current = list.firstOrNull { it.id == currentId }
-                            val pageId = current?.takeIf { it.kind.hasWidgets }?.id
-                                ?: list.firstOrNull { it.kind == PageKind.WIDGETS }?.id
-                                ?: onAddPage(false)
+                            val pageId = list.firstOrNull { it.id == currentId }?.id ?: pages.mainId
                             catalogTarget = CatalogTarget(pageId, null)
                         },
                         onSettings = { editMode = false; onSettings() },
-                        onRestoreWeek = onRestoreWeek,
                         onDone = { editMode = false },
                     )
                 }
             }
         }
         catalogTarget?.let { target ->
+            val targetStack = target.stackId?.let { id -> layouts[target.pageId].orEmpty().firstOrNull { it.id == id } }
+            val stackSize = targetStack?.let {
+                val w = (if (it.w > 0) it.w else if (it.span >= 2) 4 else 2).coerceIn(1, GRID_COLUMNS)
+                val h = if (it.h > 0) it.h else 2
+                GridSize(w, h)
+            }
             WidgetCatalog(
                 data = data,
                 now = now,
                 addingToStack = target.stackId != null,
+                stackSize = stackSize,
                 // While a widget is carried the catalog stays composed (it owns the drag) but is invisible.
                 hidden = carry != null,
                 onAdd = { widgetId, size ->
@@ -342,9 +333,8 @@ fun HomePagesHost(
                 onDrop = {
                     carry?.let { held ->
                         val page = list.firstOrNull { it.id == held.pageId }
-                        // On a page with widgets it lands on the cell under the finger, or the closest free spot if it
-                        // does not fit there. Dropped on Semana, the catalog comes back.
-                        if (page?.kind?.hasWidgets == true) {
+                        // It lands on the cell under the finger, or the closest free spot if it does not fit there.
+                        if (page != null) {
                             val spot = held.target?.takeIf { it.pageId == page.id && it.valid }
                             onAddWidget(page.id, held.widgetId, spot?.stackId, held.size, spot?.let { it.col to it.row })
                             catalogTarget = null
@@ -378,7 +368,9 @@ fun HomePagesHost(
             ) {
                 val bg = defaultBgAlpha(listOf(held.widgetId))
                 Box(Modifier.fillMaxSize().widgetCard(bg)) {
-                    WidgetContent(held.widgetId, data, now, {}, {}, padded = bg > 0f)
+                    CompositionLocalProvider(LocalWidgetSample provides held.size) {
+                        WidgetContent(held.widgetId, data, now, {}, {}, padded = bg > 0f)
+                    }
                 }
             }
         }
@@ -425,7 +417,6 @@ private fun EditablePage(
     isMain: Boolean,
     onSetMain: () -> Unit,
     onDelete: () -> Unit,
-    onTapPage: (() -> Unit)?,
     content: @Composable () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -434,7 +425,7 @@ private fun EditablePage(
                 contentDescription = if (isMain) "Página principal" else "Hacer página principal"
             })
             SmallLabel(
-                when (page.kind) { PageKind.APPS -> "INICIO"; PageKind.WEEK -> "SEMANA"; PageKind.WIDGETS -> "WIDGETS" },
+                when (page.kind) { PageKind.APPS -> "INICIO"; PageKind.WIDGETS -> "WIDGETS" },
                 Modifier.weight(1f),
                 color = if (isMain) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -453,9 +444,6 @@ private fun EditablePage(
                 .background(MaterialTheme.colorScheme.background),
         ) {
             Box(Modifier.fillMaxSize().graphicsLayer { scaleX = 0.96f; scaleY = 0.96f }) { content() }
-            if (onTapPage != null) {
-                Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { onTapPage() }) })
-            }
         }
     }
 }
@@ -488,7 +476,7 @@ private fun AddPageSlot(atStart: Boolean, onAdd: () -> Unit) {
 }
 
 @Composable
-private fun EditToolbar(weekDeleted: Boolean, onWidgets: () -> Unit, onSettings: () -> Unit, onRestoreWeek: () -> Unit, onDone: () -> Unit) {
+private fun EditToolbar(onWidgets: () -> Unit, onSettings: () -> Unit, onDone: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -496,7 +484,6 @@ private fun EditToolbar(weekDeleted: Boolean, onWidgets: () -> Unit, onSettings:
     ) {
         ToolbarAction("WIDGETS", onWidgets) { GridToolbarIcon(it) }
         ToolbarAction("AJUSTES", onSettings) { GearLineIcon(it, Modifier.size(20.dp)) }
-        if (weekDeleted) ToolbarAction("SEMANA", onRestoreWeek) { PlusToolbarIcon(it) }
         ToolbarAction("LISTO", onDone, highlight = true) { CheckToolbarIcon(it) }
     }
 }
@@ -559,17 +546,6 @@ private fun CheckToolbarIcon(color: Color) {
     }
 }
 
-/** 2-dp line plus: Restore Semana page. */
-@Composable
-private fun PlusToolbarIcon(color: Color) {
-    Canvas(Modifier.size(20.dp)) {
-        val stroke = 1.8.dp.toPx()
-        val m = size.width * 0.2f
-        drawLine(color, Offset(m, center.y), Offset(size.width - m, center.y), stroke, StrokeCap.Round)
-        drawLine(color, Offset(center.x, m), Offset(center.x, size.height - m), stroke, StrokeCap.Round)
-    }
-}
-
 /** Outline house; filled when it is the main page. */
 @Composable
 private fun HouseIcon(filled: Boolean, modifier: Modifier = Modifier) {
@@ -612,15 +588,38 @@ private fun TrashIcon(modifier: Modifier = Modifier) {
     }
 }
 
+private data class CatalogSubmodule(val widgetId: String, val label: String)
+private data class CatalogModule(val id: String, val label: String, val submodules: List<CatalogSubmodule>, val fromPhone: Boolean = false)
+
+/** Main modules shown in the widget catalog, each grouping its submodule widgets. */
+private val CATALOG_MODULES = listOf(
+    CatalogModule(
+        id = "clock",
+        label = "Reloj",
+        submodules = listOf(
+            CatalogSubmodule("clock", "Reloj"),
+            CatalogSubmodule("alarms", "Alarma"),
+            CatalogSubmodule("world", "Reloj Mundial"),
+        ),
+    ),
+    CatalogModule(
+        id = "vault",
+        label = "Bancos",
+        submodules = listOf(CatalogSubmodule("vault", "Bancos")),
+    ),
+)
+
 /**
- * Widget catalog: search, widgets in alphabetical order with how many layouts each has, and an
- * accordion with a live preview of every layout. Tapping a layout selects it; AÑADIR places it.
+ * Widget catalog: search, main modules in alphabetical order; tapping a module expands its submodules
+ * (or its layouts directly when it only has one widget), and tapping a submodule shows its live previews.
+ * Tapping a layout selects it; AÑADIR places it.
  */
 @Composable
 private fun WidgetCatalog(
     data: HomeData,
     now: LocalDateTime,
     addingToStack: Boolean,
+    stackSize: GridSize?,
     hidden: Boolean,
     onAdd: (widgetId: String, size: GridSize) -> Unit,
     onPick: (widgetId: String, size: GridSize, window: Offset) -> Unit,
@@ -631,17 +630,100 @@ private fun WidgetCatalog(
 ) {
     BackHandler(onBack = onClose)
     var query by rememberSaveable { mutableStateOf("") }
-    var openId by rememberSaveable { mutableStateOf<String?>(null) }
+    var openModuleId by rememberSaveable { mutableStateOf<String?>(null) }
+    var openWidgetId by rememberSaveable { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<Pair<String, GridSize>?>(null) }
-    val widgets = WIDGET_IDS
-        .map { it to (WIDGET_LABELS[it] ?: it) }
-        .filter { (_, label) -> label.contains(query.trim(), ignoreCase = true) }
-        .sortedBy { (_, label) -> label.lowercase() }
+    val trimmed = query.trim()
+    val isSearching = trimmed.isNotEmpty()
+    // Widgets of the other apps, grouped by app.
+    val offered by produceState(emptyList<OfferedWidget>(), data.bankPackages) {
+        value = withContext(Dispatchers.IO) { SystemWidgets.offered() }.filter { it.packageName !in data.bankPackages }
+    }
+    val offeredSizes = remember(offered) { offered.associate { it.widgetId to it.size } }
+    val modules = remember(trimmed, offered, stackSize) {
+        // A stack takes only widgets that can have its size; the ones of other apps take any.
+        val own = if (stackSize == null) CATALOG_MODULES else CATALOG_MODULES.mapNotNull { module ->
+            module.copy(submodules = module.submodules.filter { stackSize in sizesFor(it.widgetId) }).takeIf { it.submodules.isNotEmpty() }
+        }
+        val all = own + offered.groupBy { it.packageName }.map { (pkg, widgets) ->
+            CatalogModule(pkg, widgets.first().appLabel, widgets.map { CatalogSubmodule(it.widgetId, it.label) }.sortedBy { it.label.lowercase() }, fromPhone = true)
+        }
+        if (!isSearching) {
+            all.sortedWith(compareBy({ it.fromPhone }, { it.label.lowercase() }))
+        } else {
+            all.mapNotNull { module ->
+                val moduleMatches = module.label.contains(trimmed, ignoreCase = true)
+                val matchingSubs = if (moduleMatches) {
+                    module.submodules
+                } else {
+                    module.submodules.filter { it.label.contains(trimmed, ignoreCase = true) }
+                }
+                if (matchingSubs.isEmpty()) null else module.copy(submodules = matchingSubs)
+            }.sortedWith(compareBy({ it.fromPhone }, { it.label.lowercase() }))
+        }
+    }
     val latestAdd by rememberUpdatedState(onAdd)
     val latestPick by rememberUpdatedState(onPick)
     val latestCarry by rememberUpdatedState(onCarry)
     val latestDrop by rememberUpdatedState(onDrop)
     val latestCancel by rememberUpdatedState(onCancel)
+
+    fun sizesOf(widgetId: String): List<GridSize> =
+        (stackSize ?: offeredSizes[widgetId])?.let(::listOf) ?: sizesFor(widgetId)
+
+    @Composable
+    fun LayoutPreviews(widgetId: String, sizes: List<GridSize>) {
+        Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            sizes.forEach { size ->
+                val isSelected = selected == (widgetId to size)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, if (isSelected) MaterialTheme.colorScheme.onSurface else Color.Transparent, RoundedCornerShape(30.dp))
+                        .padding(4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    // Same proportions as on the page: w of 4 columns, h rows of GRID_CELL_HEIGHT.
+                    var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                    val bg = defaultBgAlpha(listOf(widgetId))
+                    val real = pageSizeOf(size)
+                    Box(
+                        Modifier
+                            .fillMaxWidth(size.w / GRID_COLUMNS.toFloat())
+                            // Widgets of other apps are drawn at their real size and shrunk whole.
+                            .then(if (isSystemWidget(widgetId)) Modifier.aspectRatio(real.width / real.height) else Modifier.height(real.height))
+                            .widgetCard(bg)
+                            .onGloballyPositioned { coords = it },
+                    ) {
+                        CompositionLocalProvider(LocalWidgetSample provides size) {
+                            WidgetContent(widgetId, data, now, {}, {}, padded = bg > 0f)
+                        }
+                        // Live preview under a cover: a tap selects the layout; holding it picks the widget
+                        // up to drop it on a page (not when joining a stack, which already has its place).
+                        Box(
+                            Modifier
+                                .matchParentSize()
+                                .pointerInput(widgetId, size) { detectTapGestures(onTap = { selected = widgetId to size }) }
+                                .then(
+                                    if (addingToStack) Modifier else Modifier.pointerInput(widgetId, size) {
+                                        detectDragGesturesAfterLongPress(
+                                            onDragStart = { at -> coords?.let { latestPick(widgetId, size, it.localToWindow(at)) } },
+                                            onDragEnd = { latestDrop() },
+                                            onDragCancel = { latestCancel() },
+                                        ) { change, amount ->
+                                            change.consume()
+                                            latestCarry(amount)
+                                        }
+                                    },
+                                ),
+                        )
+                    }
+                    SmallLabel(size.label, color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
 
     Column(
         Modifier
@@ -652,63 +734,71 @@ private fun WidgetCatalog(
             .padding(horizontal = 24.dp),
     ) {
         ModuleHeader(if (addingToStack) "AGREGAR A LA PILA" else "WIDGETS", onClose, Modifier.padding(top = 8.dp))
-        SearchField(query, { query = it }, Modifier.fillMaxWidth().padding(vertical = 8.dp))
+        SearchField(query, { query = it }, Modifier.fillMaxWidth().padding(vertical = 8.dp), hint = "Buscar widgets")
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            widgets.forEach { (id, label) ->
-                // Joining a stack takes the stack's size, so there is only one layout to pick.
-                val sizes = if (addingToStack) catalogSizesFor(id).take(1) else catalogSizesFor(id)
+            modules.forEachIndexed { index, module ->
+                if (module.fromPhone && modules.getOrNull(index - 1)?.fromPhone != true) SmallLabel("DEL TELÉFONO", Modifier.padding(top = 24.dp, bottom = 4.dp))
+                val isSingle = module.submodules.size == 1 && !isSearching
+                val moduleExpanded = openModuleId == module.id || isSearching
+                val singleSub = module.submodules.first()
+                val singleSizes = if (isSingle) sizesOf(singleSub.widgetId) else emptyList()
+
                 Row(
-                    Modifier.fillMaxWidth().clickable(role = Role.Button) { openId = if (openId == id) null else id }.padding(vertical = 16.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.Button) {
+                            if (openModuleId == module.id) {
+                                openModuleId = null
+                                openWidgetId = null
+                            } else {
+                                openModuleId = module.id
+                                openWidgetId = if (isSingle) singleSub.widgetId else null
+                            }
+                        }
+                        .padding(vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                    SmallLabel("${sizes.size}")
-                    SmallLabel(if (openId == id) "  ▾" else "  ▸")
+                    Text(module.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    SmallLabel(if (isSingle) "${singleSizes.size}" else "${module.submodules.size}")
+                    SmallLabel(if (moduleExpanded) "  ▾" else "  ▸")
                 }
-                AnimatedVisibility(openId == id) {
-                    Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        sizes.forEach { size ->
-                            val isSelected = selected == (id to size)
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .border(1.dp, if (isSelected) MaterialTheme.colorScheme.onSurface else Color.Transparent, RoundedCornerShape(30.dp))
-                                    .padding(4.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                // Same proportions as on the page: w of 4 columns, h rows of GRID_CELL_HEIGHT.
-                                var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                                val bg = defaultBgAlpha(listOf(id))
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth(size.w / GRID_COLUMNS.toFloat())
-                                        .height(GRID_CELL_HEIGHT * size.h + GRID_GAP * (size.h - 1))
-                                        .widgetCard(bg)
-                                        .onGloballyPositioned { coords = it },
-                                ) {
-                                    WidgetContent(id, data, now, {}, {}, padded = bg > 0f)
-                                    // Live preview under a cover: a tap selects the layout; holding it picks the widget
-                                    // up to drop it on a page (not when joining a stack, which already has its place).
-                                    Box(
-                                        Modifier
-                                            .matchParentSize()
-                                            .pointerInput(id, size) { detectTapGestures(onTap = { selected = id to size }) }
-                                            .then(
-                                                if (addingToStack) Modifier else Modifier.pointerInput(id, size) {
-                                                    detectDragGesturesAfterLongPress(
-                                                        onDragStart = { at -> coords?.let { latestPick(id, size, it.localToWindow(at)) } },
-                                                        onDragEnd = { latestDrop() },
-                                                        onDragCancel = { latestCancel() },
-                                                    ) { change, amount ->
-                                                        change.consume()
-                                                        latestCarry(amount)
-                                                    }
-                                                },
-                                            ),
-                                    )
+
+                AnimatedVisibility(moduleExpanded) {
+                    if (isSingle) {
+                        LayoutPreviews(singleSub.widgetId, singleSizes)
+                    } else {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, bottom = 8.dp),
+                        ) {
+                            module.submodules.forEachIndexed { index, sub ->
+                                val sizes = sizesOf(sub.widgetId)
+                                val subExpanded = openWidgetId == sub.widgetId
+                                if (index > 0) {
+                                    Box(Modifier.fillMaxWidth().height(1.dp).background(CardLine.copy(alpha = 0.5f)))
                                 }
-                                SmallLabel(size.label, color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable(role = Role.Button) {
+                                            openWidgetId = if (subExpanded) null else sub.widgetId
+                                        }
+                                        .padding(vertical = 13.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        sub.label,
+                                        Modifier.weight(1f),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (subExpanded) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    SmallLabel("${sizes.size}")
+                                    SmallLabel(if (subExpanded) "  ▾" else "  ▸")
+                                }
+                                AnimatedVisibility(subExpanded) {
+                                    LayoutPreviews(sub.widgetId, sizes)
+                                }
                             }
                         }
                     }
@@ -727,7 +817,7 @@ private fun WidgetCatalog(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                if (choice == null) "ELIGE UN DISEÑO" else "AÑADIR ${(WIDGET_LABELS[choice.first] ?: choice.first).uppercase()} · ${choice.second.label}",
+                if (choice == null) "ELIGE UN DISEÑO" else "AÑADIR ${widgetLabel(choice.first).uppercase()} · ${choice.second.label}",
                 style = MaterialTheme.typography.labelSmall,
                 color = if (choice != null) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

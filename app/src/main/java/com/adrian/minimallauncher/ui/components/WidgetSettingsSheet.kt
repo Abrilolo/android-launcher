@@ -20,6 +20,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.adrian.minimallauncher.data.GRID_COLUMNS
+import com.adrian.minimallauncher.data.GridSize
 import com.adrian.minimallauncher.data.WidgetStackConfig
 import com.adrian.minimallauncher.feature.LauncherAccent
 import com.adrian.minimallauncher.feature.SmallLabel
@@ -55,12 +57,10 @@ fun WidgetSettingsSheet(
     now: LocalDateTime,
     onSave: (Float) -> Unit,
     onDismiss: () -> Unit,
-    /** Opens the widget's own settings (Asistentes IA: which apps, their order, names). */
-    onMore: (() -> Unit)? = null,
 ) {
     var alpha by remember(stack.id) { mutableFloatStateOf(stack.bgAlpha) }
     val first = stack.widgetIds.firstOrNull().orEmpty()
-    val title = if (stack.widgetIds.size > 1) "PILA · ${stack.widgetIds.size}" else (WIDGET_LABELS[first] ?: first).uppercase()
+    val title = if (stack.widgetIds.size > 1) "PILA · ${stack.widgetIds.size}" else widgetLabel(first).uppercase()
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
@@ -83,7 +83,8 @@ fun WidgetSettingsSheet(
                 SmallLabel(title, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
 
                 // Preview at the widget's own proportions, over the page's black.
-                val rows = stack.h.coerceIn(1, 3)
+                val cols = (if (stack.w > 0) stack.w else if (stack.span >= 2) 4 else 2).coerceIn(1, GRID_COLUMNS)
+                val rows = (if (stack.h > 0) stack.h else 2).coerceIn(1, 3)
                 Box(
                     Modifier
                         .fillMaxWidth()
@@ -93,11 +94,13 @@ fun WidgetSettingsSheet(
                 ) {
                     Box(
                         Modifier
-                            .fillMaxWidth(stack.w.coerceIn(1, GRID_COLUMNS) / GRID_COLUMNS.toFloat())
+                            .fillMaxWidth(cols / GRID_COLUMNS.toFloat())
                             .height(GRID_CELL_HEIGHT * rows + GRID_GAP * (rows - 1))
                             .widgetCard(alpha),
                     ) {
-                        WidgetContent(first, data, now, {}, {}, padded = alpha > 0f || stack.widgetIds.size > 1)
+                        CompositionLocalProvider(LocalWidgetSample provides GridSize(cols, stack.h.coerceAtLeast(rows))) {
+                            WidgetContent(first, data, now, {}, {}, padded = alpha > 0f || stack.widgetIds.size > 1)
+                        }
                     }
                 }
 
@@ -115,16 +118,6 @@ fun WidgetSettingsSheet(
                         inactiveTrackColor = Color(0xFF3A3A3A),
                     ),
                 )
-
-                if (onMore != null) {
-                    Row(
-                        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onMore).padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        SmallLabel("APPS Y ORDEN", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
-                        SmallLabel("›", color = MaterialTheme.colorScheme.onSurface)
-                    }
-                }
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SheetButton("CANCELAR", filled = false, onClick = onDismiss, modifier = Modifier.weight(1f))

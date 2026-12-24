@@ -1,0 +1,88 @@
+{
+  "schemaVersion": "uizze.visual-evidence.v1",
+  "scope": "Shared Finance/Food registration controls and semantic action palette; isolated native component review",
+  "platform": "android",
+  "comparison": "existing-system",
+  "sources": [
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\AppActions.kt",
+      "sha256": "41fa3dd93e5ae67c8028575260e9d59ccd54db0c5f9a16dfaece7a7661434def"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\AppInteraction.kt",
+      "sha256": "6b7e9d53d2f69cb6490e27abcb740f3ba54283fca31a081c90c1ce76e00ffa0d"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\ModuleUi.kt",
+      "sha256": "f986c41f460dd3599f56d756f25eab177b2ff654fc701fb77f8714801e69ea70"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\finance\\FinanceKit.kt",
+      "sha256": "e764ab68b7feb0428e128eac04bac631c57c3cb0fe5c175805bdbd74f799aa7f"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\finance\\FinanceScreen.kt",
+      "sha256": "5fceae51298fdb4db39257555ca96839b5be0a7d889c35ce5f265029daf0ac35"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\finance\\EntrySheet.kt",
+      "sha256": "4851243a9fa16c667cf1ba5dcce7a158d59a86c5e763bb58b645afda41b744c8"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\food\\FoodUi.kt",
+      "sha256": "c08920cb61369e1b1dad97db742ce088527c4cd1503f586e02a1895016efb929"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\food\\FoodLogSheet.kt",
+      "sha256": "2d50694145fab5d584b990a413d99d696dae1465d165742e284060420e35830c"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\ui\\DietPage.kt",
+      "sha256": "c32b32170164b81839b90a48cd52b8e230398b5bc21c6afc02d0453c4c4e6c38"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\debug\\java\\com\\adrian\\minimallauncher\\DebugInteractionPreview.kt",
+      "sha256": "f6d4811062ce5acbd5565d9bb6788fde27d32c5d1c4eab1ff33d92dbcd2c9091"
+    }
+  ],
+  "requiredChecks": [
+    {
+      "id": "native-controls",
+      "kind": "visual"
+    }
+  ],
+  "checks": [
+    {
+      "id": "native-controls",
+      "status": "pass",
+      "state": "Finance and Food entry actions, labeled enabled confirmations, disabled confirmation and edit/confirm/delete palette",
+      "environment": {
+        "kind": "device",
+        "name": "Samsung SM-S926B, Android 17, debug, dark, font scale 1.0",
+        "width": 1080,
+        "height": 2340
+      },
+      "observed": "Inspected actual screenshot. Both entry controls and confirmation buttons match in size, shape and colors. Labels fit, disabled state is visibly distinct, action icons carry different semantic colors. Fixture uses actual production composables, without repositories.",
+      "artifacts": [
+        {
+          "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\docs\\design\\interaction-system\\action-palette.png",
+          "sha256": "c2ee6c974480b9bf14302efaf3b6d8f18964e4f724f481f792cf942196647e29",
+          "kind": "image"
+        }
+      ]
+    }
+  ],
+  "validation": {
+    "assembleDebug": "pass",
+    "testDebugUnitTest": {
+      "tests": 99,
+      "failures": 0
+    },
+    "install": "adb install -r succeeded"
+  },
+  "unresolved": [
+    "Full Finance and Food registration flows were not exercised against real data.",
+    "Press animation and reduced-motion behavior were not verified by recording.",
+    "Other device sizes and accessibility font scales were not checked."
+  ]
+}

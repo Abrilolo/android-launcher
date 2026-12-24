@@ -55,12 +55,12 @@ fun AppTextItem(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        // Out of schedule: a small gray lock (it opens after the pause).
+        // Out of time: a small gray lock (tapping it says when it opens again).
         if (locked) {
             DotIcon(
                 DotIcons.candado,
                 done = false,
-                contentDescription = "Fuera de horario",
+                contentDescription = "Sin tiempo",
                 Modifier.padding(start = 10.dp),
                 size = 16.dp,
             )

@@ -1,0 +1,11 @@
+{
+  "search": "pass",
+  "clear": "pass",
+  "dirtyClose": "pass",
+  "keepDraft": "pass",
+  "save": "pass",
+  "cleanClose": "blocked: fixture no longer visible",
+  "swipeEdit": "not reached",
+  "swipeDeleteConfirmation": "not reached",
+  "IME search": "not exercised"
+}

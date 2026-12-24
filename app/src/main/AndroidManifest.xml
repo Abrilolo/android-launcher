@@ -1,17 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- Geofences for casa and oficina: precise location, and background so they fire with the launcher closed. -->
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- To show widgets of other apps; Android still asks the user for each one. -->
+    <uses-permission android:name="android.permission.BIND_APPWIDGET" tools:ignore="ProtectedPermissions" />
     <application
         android:allowBackup="true"
         android:label="Minimal Launcher"
@@ -26,42 +17,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- Photos taken for an assistant's chat are shared to it from here. -->
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.fileprovider"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
-        </provider>
-        <!-- Forced registration mode: sends any other app home while a payment is pending. Off until the user enables it in Accesibilidad. -->
-        <service
-            android:name=".ForcedModeService"
-            android:exported="false"
-            android:label="@string/forced_mode_label"
+        <activity android:name=".BlockedActivity" android:exported="false" android:launchMode="singleTask" android:taskAffinity=""
+            android:excludeFromRecents="true" android:screenOrientation="portrait" />
+        <service android:name=".AppBlockService" android:exported="true" android:label="@string/app_block_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data android:name="android.accessibilityservice" android:resource="@xml/forced_mode_service" />
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/app_block_service" />
         </service>
-        <!-- Bank payment and income detection: reads only the bank apps' notifications. Off until the user grants notification access. -->
-        <service
-            android:name=".BankNotificationService"
-            android:exported="true"
-            android:label="@string/bank_listener_label"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
-        <receiver android:name=".ReminderReceiver" android:exported="false" />
-        <receiver android:name=".feature.exercise.ExerciseTimerReceiver" android:exported="false" />
-        <receiver android:name=".data.routine.GeofenceReceiver" android:exported="false" />
-        <receiver android:name=".ReminderBootReceiver" android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-            </intent-filter>
-        </receiver>
     </application>
 </manifest>

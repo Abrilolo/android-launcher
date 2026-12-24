@@ -1,0 +1,143 @@
+{
+  "schemaVersion": "uizze.visual-evidence.v1",
+  "scope": "Shared search, fields, action targets, row gestures and draft exit behavior",
+  "platform": "android",
+  "comparison": "existing-system",
+  "sources": [
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\ModuleUi.kt",
+      "sha256": "5d933ac3e85a98be0c219399ef4815938cee5206ef5330bbdfd33b059d32ce36"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\exercise\\ExerciseLibrary.kt",
+      "sha256": "d7735120f1f507481e3c76b64373282ad55510c42fb533a50741c08734bb37da"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\exercise\\ExerciseRoutine.kt",
+      "sha256": "f78acd3aa53a7eaf1383b4e9e4fc3a29cad3ec3eaafbd9e2ff3a0cd22088a113"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\finance\\EntrySheet.kt",
+      "sha256": "da8abc771a442a579c91c7071f8817c3624662a9e864ba25685043ba4437385d"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\finance\\FinanceKit.kt",
+      "sha256": "49cb8c6b5cfac2c10cfc615c9465ab9948c070ff6f9a99b6ca012d2353bf1fd2"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\finance\\FinanceScreen.kt",
+      "sha256": "74efbcd6b74b846fb286312d0a893dde9f3f35e8b80ebf21df847b224633ca98"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\finance\\FinanceSettings.kt",
+      "sha256": "d13c0db715e22aca79c31b2bcd4d0274e08d72ef890163315ed0de07eae18f8f"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\finance\\FinanceUi.kt",
+      "sha256": "0bdd926e721ee111158eb6196df7790bd751016f99f5f1d6ac993bc6eb3da9ef"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\food\\FoodLogSheet.kt",
+      "sha256": "83b6b72ebaee556499e09bf900aeaeafaf5f04fed9b9bc01bc10aa8df52cd622"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\food\\RecipeScreen.kt",
+      "sha256": "5da2bb4c00602359eb22e5e7030c32ad433981a8b04f3ef9fa29454c7ec4800f"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\notes\\NotesScreen.kt",
+      "sha256": "0eca94aadac5e045c10d1c51f4df36e2fd2b0cccd2ec5f5fe64726214acdd317"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\ui\\AppsPage.kt",
+      "sha256": "a06b3e5690897898e93340b832a56e1c29bd76cc4c7e929ccd8c9e318604ae60"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\ui\\ForcedEntryScreen.kt",
+      "sha256": "fb86f45a16c4a4a1acaebc056e60b50beb37e6eeaa483021f08b394bc73ae063"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\ui\\FrictionScreen.kt",
+      "sha256": "fe6e38ddcd768ec2315c8cb9389d334ff43cec22a5914e35c7f328e5bc6f773f"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\ui\\HomePagesHost.kt",
+      "sha256": "5027e76036dad6f22f221d0ec6e57c0b24cc37c322ff5f1a5889591525fe3c71"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\ui\\PersonalSections.kt",
+      "sha256": "7e7666f7a6e088a802570750d6bd402583f8d22050d67b346e0cd5f4458af239"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\ui\\SettingsScreen.kt",
+      "sha256": "572555e347505595bf6447bff83dd83edb5b4e3dd88e7007fab8887728bbedc3"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\main\\java\\com\\adrian\\minimallauncher\\feature\\AppInteraction.kt",
+      "sha256": "5ccc2de4aab8cb5524e2957aae0120652b534df5690679c0b0f6cdf58c4df30b"
+    },
+    {
+      "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\app\\src\\debug\\java\\com\\adrian\\minimallauncher\\DebugInteractionPreview.kt",
+      "sha256": "f8ce523258ba780d51c72bb82681001db0d10bb19571a59239fcfa3d1a441ed1"
+    }
+  ],
+  "checks": [
+    {
+      "id": "compile-unit",
+      "status": "pass",
+      "observed": "Kotlin compilation and 99 unit tests passed; diff whitespace check passed."
+    },
+    {
+      "id": "native-controls",
+      "status": "pass",
+      "kind": "interaction",
+      "environment": {
+        "kind": "device",
+        "name": "Connected Android",
+        "width": 1080,
+        "height": 2340
+      },
+      "steps": [
+        "Open isolated DebugInteractionPreview",
+        "Type search query remo",
+        "Clear query",
+        "Type draft Prueba",
+        "Close editor",
+        "Keep editing",
+        "Save draft"
+      ],
+      "observed": "Live query, clear, dirty-exit confirmation, retained draft and saved status asserted by UI hierarchy. Captures inspected; controls and dialog readable without overlap. Physical Enter did not dismiss IME; the actual IME Search action was not exercised.",
+      "artifacts": [
+        {
+          "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\docs\\design\\interaction-system\\controls.png",
+          "sha256": "635a0217f94c51208566ab1f45537bca41a9138cd6ebb9381d181427d3f48daf",
+          "kind": "image"
+        },
+        {
+          "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\docs\\design\\interaction-system\\search.png",
+          "sha256": "a29d8811419ecdc2b8d242ec828312d9856f857edcd65dc1c2f118e8ff0f18dd",
+          "kind": "image"
+        },
+        {
+          "path": "C:\\Workspace\\20-Personal\\Labs\\android-launcher\\docs\\design\\interaction-system\\unsaved.png",
+          "sha256": "35f22803d5395b71f82532c499127cef55e4cc93262ea2b221d90ef78b0bd5cb",
+          "kind": "image"
+        }
+      ]
+    },
+    {
+      "id": "remaining-native",
+      "status": "blocked",
+      "observed": "Fixture ceased to be visible after saved-close step; automation stopped its package check. No AndroidRuntime error was returned by the subsequent scoped log read. Clean close and row swipes not verified."
+    },
+    {
+      "id": "install",
+      "status": "pass",
+      "observed": "adb install -r succeeded; all test data lived in the debug activity only."
+    }
+  ],
+  "unresolved": [
+    "Native verification of row swipes, clean-close and IME Search action remains pending.",
+    "Full module-by-module native flow and enlarged-font matrix have not been verified."
+  ]
+}
