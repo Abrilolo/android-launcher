@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -74,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.adrian.minimallauncher.data.GRID_COLUMNS
 import com.adrian.minimallauncher.data.GridSize
+import com.adrian.minimallauncher.data.isSystemWidget
 import com.adrian.minimallauncher.data.HomePage
 import com.adrian.minimallauncher.data.HomePages
 import com.adrian.minimallauncher.data.PageKind
@@ -86,12 +89,17 @@ import com.adrian.minimallauncher.feature.ModuleHeader
 import com.adrian.minimallauncher.feature.SearchField
 import com.adrian.minimallauncher.feature.SmallLabel
 import com.adrian.minimallauncher.ui.components.GearLineIcon
-import com.adrian.minimallauncher.ui.components.WIDGET_LABELS
+import com.adrian.minimallauncher.ui.components.LocalWidgetSample
+import com.adrian.minimallauncher.OfferedWidget
+import com.adrian.minimallauncher.SystemWidgets
+import com.adrian.minimallauncher.ui.components.widgetLabel
 import com.adrian.minimallauncher.ui.components.WidgetContent
 import com.adrian.minimallauncher.ui.components.widgetCard
 import java.time.LocalDateTime
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -300,7 +308,7 @@ fun HomePagesHost(
             val targetStack = target.stackId?.let { id -> layouts[target.pageId].orEmpty().firstOrNull { it.id == id } }
             val stackSize = targetStack?.let {
                 val w = (if (it.w > 0) it.w else if (it.span >= 2) 4 else 2).coerceIn(1, GRID_COLUMNS)
-                val h = (if (it.h > 0) it.h else 2).coerceIn(1, 3)
+                val h = if (it.h > 0) it.h else 2
                 GridSize(w, h)
             }
             WidgetCatalog(
@@ -360,7 +368,9 @@ fun HomePagesHost(
             ) {
                 val bg = defaultBgAlpha(listOf(held.widgetId))
                 Box(Modifier.fillMaxSize().widgetCard(bg)) {
-                    WidgetContent(held.widgetId, data, now, {}, {}, padded = bg > 0f)
+                    CompositionLocalProvider(LocalWidgetSample provides held.size) {
+                        WidgetContent(held.widgetId, data, now, {}, {}, padded = bg > 0f)
+                    }
                 }
             }
         }
@@ -579,7 +589,7 @@ private fun TrashIcon(modifier: Modifier = Modifier) {
 }
 
 private data class CatalogSubmodule(val widgetId: String, val label: String)
-private data class CatalogModule(val id: String, val label: String, val submodules: List<CatalogSubmodule>)
+private data class CatalogModule(val id: String, val label: String, val submodules: List<CatalogSubmodule>, val fromPhone: Boolean = false)
 
 /** Main modules shown in the widget catalog, each grouping its submodule widgets. */
 private val CATALOG_MODULES = listOf(
@@ -625,11 +635,23 @@ private fun WidgetCatalog(
     var selected by remember { mutableStateOf<Pair<String, GridSize>?>(null) }
     val trimmed = query.trim()
     val isSearching = trimmed.isNotEmpty()
-    val modules = remember(trimmed) {
+    // Widgets of the other apps, grouped by app.
+    val offered by produceState(emptyList<OfferedWidget>(), data.bankPackages) {
+        value = withContext(Dispatchers.IO) { SystemWidgets.offered() }.filter { it.packageName !in data.bankPackages }
+    }
+    val offeredSizes = remember(offered) { offered.associate { it.widgetId to it.size } }
+    val modules = remember(trimmed, offered, stackSize) {
+        // A stack takes only widgets that can have its size; the ones of other apps take any.
+        val own = if (stackSize == null) CATALOG_MODULES else CATALOG_MODULES.mapNotNull { module ->
+            module.copy(submodules = module.submodules.filter { stackSize in sizesFor(it.widgetId) }).takeIf { it.submodules.isNotEmpty() }
+        }
+        val all = own + offered.groupBy { it.packageName }.map { (pkg, widgets) ->
+            CatalogModule(pkg, widgets.first().appLabel, widgets.map { CatalogSubmodule(it.widgetId, it.label) }.sortedBy { it.label.lowercase() }, fromPhone = true)
+        }
         if (!isSearching) {
-            CATALOG_MODULES.sortedBy { it.label.lowercase() }
+            all.sortedWith(compareBy({ it.fromPhone }, { it.label.lowercase() }))
         } else {
-            CATALOG_MODULES.mapNotNull { module ->
+            all.mapNotNull { module ->
                 val moduleMatches = module.label.contains(trimmed, ignoreCase = true)
                 val matchingSubs = if (moduleMatches) {
                     module.submodules
@@ -637,7 +659,7 @@ private fun WidgetCatalog(
                     module.submodules.filter { it.label.contains(trimmed, ignoreCase = true) }
                 }
                 if (matchingSubs.isEmpty()) null else module.copy(submodules = matchingSubs)
-            }.sortedBy { it.label.lowercase() }
+            }.sortedWith(compareBy({ it.fromPhone }, { it.label.lowercase() }))
         }
     }
     val latestAdd by rememberUpdatedState(onAdd)
@@ -647,7 +669,7 @@ private fun WidgetCatalog(
     val latestCancel by rememberUpdatedState(onCancel)
 
     fun sizesOf(widgetId: String): List<GridSize> =
-        if (addingToStack) listOf(stackSize ?: sizesFor(widgetId).first()) else sizesFor(widgetId)
+        (stackSize ?: offeredSizes[widgetId])?.let(::listOf) ?: sizesFor(widgetId)
 
     @Composable
     fun LayoutPreviews(widgetId: String, sizes: List<GridSize>) {
@@ -665,14 +687,18 @@ private fun WidgetCatalog(
                     // Same proportions as on the page: w of 4 columns, h rows of GRID_CELL_HEIGHT.
                     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
                     val bg = defaultBgAlpha(listOf(widgetId))
+                    val real = pageSizeOf(size)
                     Box(
                         Modifier
                             .fillMaxWidth(size.w / GRID_COLUMNS.toFloat())
-                            .height(GRID_CELL_HEIGHT * size.h + GRID_GAP * (size.h - 1))
+                            // Widgets of other apps are drawn at their real size and shrunk whole.
+                            .then(if (isSystemWidget(widgetId)) Modifier.aspectRatio(real.width / real.height) else Modifier.height(real.height))
                             .widgetCard(bg)
                             .onGloballyPositioned { coords = it },
                     ) {
-                        WidgetContent(widgetId, data, now, {}, {}, padded = bg > 0f)
+                        CompositionLocalProvider(LocalWidgetSample provides size) {
+                            WidgetContent(widgetId, data, now, {}, {}, padded = bg > 0f)
+                        }
                         // Live preview under a cover: a tap selects the layout; holding it picks the widget
                         // up to drop it on a page (not when joining a stack, which already has its place).
                         Box(
@@ -710,7 +736,8 @@ private fun WidgetCatalog(
         ModuleHeader(if (addingToStack) "AGREGAR A LA PILA" else "WIDGETS", onClose, Modifier.padding(top = 8.dp))
         SearchField(query, { query = it }, Modifier.fillMaxWidth().padding(vertical = 8.dp), hint = "Buscar widgets")
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            modules.forEach { module ->
+            modules.forEachIndexed { index, module ->
+                if (module.fromPhone && modules.getOrNull(index - 1)?.fromPhone != true) SmallLabel("DEL TELÉFONO", Modifier.padding(top = 24.dp, bottom = 4.dp))
                 val isSingle = module.submodules.size == 1 && !isSearching
                 val moduleExpanded = openModuleId == module.id || isSearching
                 val singleSub = module.submodules.first()
@@ -790,7 +817,7 @@ private fun WidgetCatalog(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                if (choice == null) "ELIGE UN DISEÑO" else "AÑADIR ${(WIDGET_LABELS[choice.first] ?: choice.first).uppercase()} · ${choice.second.label}",
+                if (choice == null) "ELIGE UN DISEÑO" else "AÑADIR ${widgetLabel(choice.first).uppercase()} · ${choice.second.label}",
                 style = MaterialTheme.typography.labelSmall,
                 color = if (choice != null) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

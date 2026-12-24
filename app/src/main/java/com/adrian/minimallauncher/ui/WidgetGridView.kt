@@ -40,9 +40,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -50,6 +52,7 @@ import com.adrian.minimallauncher.data.GRID_COLUMNS
 import com.adrian.minimallauncher.data.WidgetStackConfig
 import com.adrian.minimallauncher.data.allowedSizes
 import com.adrian.minimallauncher.data.fits
+import com.adrian.minimallauncher.data.GridSize
 import com.adrian.minimallauncher.data.usedRows
 import com.adrian.minimallauncher.feature.LauncherAccent
 import com.adrian.minimallauncher.feature.LauncherDanger
@@ -65,6 +68,15 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Height of one grid row; a 2×2 widget ends up close to the old fixed tile height. */
 val GRID_CELL_HEIGHT = 72.dp
 val GRID_GAP = 10.dp
+/** Space at each side of a page's widgets. */
+val PAGE_SIDE = 20.dp
+
+/** How big a widget of [size] is on a page of this phone. */
+@Composable
+fun pageSizeOf(size: GridSize): DpSize {
+    val cellW = (LocalConfiguration.current.screenWidthDp.dp - PAGE_SIDE * 2 - GRID_GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS
+    return DpSize(spanSize(cellW, size.w), spanSize(GRID_CELL_HEIGHT, size.h))
+}
 
 /** Scrolls a widget page while a widget is held near its top or bottom edge, so it can reach rows off screen. */
 class EdgeScroller(val state: ScrollState) {

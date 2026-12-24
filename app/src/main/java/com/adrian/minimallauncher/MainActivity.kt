@@ -14,8 +14,27 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        SystemWidgets.init(this)
         enableEdgeToEdge()
         setContent { LauncherScreen(viewModel) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        SystemWidgets.start()
+    }
+
+    override fun onStop() {
+        SystemWidgets.stop()
+        super.onStop()
+    }
+
+    // The widget host starts the setup screens itself, so their answer only arrives here.
+    @Suppress("DEPRECATION")
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        SystemWidgets.onResult(this, requestCode, resultCode)
     }
 
     // Home button or gesture while the launcher is already showing: go back to the main page.

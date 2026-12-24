@@ -47,8 +47,8 @@ data class WidgetStackConfig(
     val bgAlpha: Float = defaultBgAlpha(widgetIds),
 )
 
-/** The clock sits bare on the page; every other widget starts on a solid card. */
-fun defaultBgAlpha(widgetIds: List<String>): Float = if (widgetIds == listOf("clock")) 0f else 1f
+/** The clock sits bare on the page, and widgets of other apps bring their own background; every other widget starts on a solid card. */
+fun defaultBgAlpha(widgetIds: List<String>): Float = if (widgetIds == listOf("clock") || widgetIds.any(::isSystemWidget)) 0f else 1f
 
 val DEFAULT_WIDGET_LAYOUT = listOf(
     WidgetStackConfig("stack_alarms", listOf("alarms"), span = 1),
@@ -77,18 +77,20 @@ class SettingsRepository(context: Context) {
     private val context: Context = context.applicationContext ?: context
     // Schedules from before the blocks existed; read once as the first focus windows.
     private val spacesKey = stringPreferencesKey("spaces")
-    private val hiddenSectionsKey = stringSetPreferencesKey("hidden_sections")
     private val vaultLockKey = intPreferencesKey("vault_lock_seconds")
     private val blockRulesKey = stringPreferencesKey("block_rules")
     private val focusWindowsKey = stringPreferencesKey("focus_windows")
     private val passUntilKey = longPreferencesKey("block_pass_until")
     private val looseChangesKey = stringPreferencesKey("block_changes")
+    private val limitHoursKey = stringPreferencesKey("limit_hours")
     private val limitDailyKey = intPreferencesKey("limit_daily_minutes")
     private val limitSessionKey = intPreferencesKey("limit_session_minutes")
     private val limitRestKey = intPreferencesKey("limit_rest_minutes")
-    private val sectionOrderKey = stringPreferencesKey("section_order")
-    private val appCategoriesKey = stringPreferencesKey("app_categories")
-    private val appCategoryMapKey = stringPreferencesKey("app_category_map")
+    private val appCategoriesKey = stringPreferencesKey("app_groups")
+    private val appCategoryMapKey = stringPreferencesKey("app_group_map")
+    private val homeAppsKey = stringSetPreferencesKey("home_apps")
+    // Groups from when the home screen was one of them; only read, to keep the same apps there.
+    private val oldCategoryMapKey = stringPreferencesKey("app_category_map")
     private val appDistractionMapKey = stringPreferencesKey("app_distraction_map")
     private val worldZonesKey = stringPreferencesKey("world_zones")
     private val hapticsKey = booleanPreferencesKey("haptics")
@@ -113,6 +115,10 @@ class SettingsRepository(context: Context) {
                 sessionMinutes = prefs[limitSessionKey] ?: limit.sessionMinutes,
                 restMinutes = prefs[limitRestKey] ?: limit.restMinutes,
             ),
+            hours = decodeStringMap(prefs[limitHoursKey]).mapNotNull { (pkg, text) ->
+                val (start, end) = text.split('~').takeIf { it.size == 2 } ?: return@mapNotNull null
+                runCatching { pkg to OpenHours(LocalTime.parse(start), LocalTime.parse(end)) }.getOrNull()
+            }.toMap(),
         )
     }
 
@@ -167,6 +173,7 @@ class SettingsRepository(context: Context) {
             prefs[focusWindowsKey] = value.windows.joinToString(";") { w ->
                 "${encode(w.name)}~${w.start}~${w.end}~${w.days.joinToString("") { it.value.toString() }}~${if (w.enabled) "1" else "0"}"
             }
+            prefs[limitHoursKey] = encodeStringMap(value.hours.mapValues { "${it.value.start}~${it.value.end}" })
             prefs[limitDailyKey] = value.limit.dailyMinutes
             prefs[limitSessionKey] = value.limit.sessionMinutes
             prefs[limitRestKey] = value.limit.restMinutes
@@ -178,6 +185,18 @@ class SettingsRepository(context: Context) {
 
     /** Per-app category assignment (`packageName -> categoryId`). */
     val appCategoryMap = context.settings.data.map { prefs -> decodeStringMap(prefs[appCategoryMapKey]) }
+
+    /** Packages listed on the home screen. */
+    val homeApps = context.settings.data.map { prefs -> readHomeApps(prefs) }
+
+    private fun readHomeApps(prefs: Preferences): Set<String> = prefs[homeAppsKey] ?: homeAppsFrom(decodeStringMap(prefs[oldCategoryMapKey]))
+
+    suspend fun setOnHome(packageName: String, onHome: Boolean) {
+        context.settings.edit { prefs ->
+            val current = readHomeApps(prefs)
+            prefs[homeAppsKey] = if (onHome) current + packageName else current - packageName
+        }
+    }
 
     /** Per-app distraction override (`packageName -> isDistraction`) saved before the block types; only read. */
     val appDistractionMap = context.settings.data.map { prefs ->
@@ -224,45 +243,32 @@ class SettingsRepository(context: Context) {
                 val p = row.split('~')
                 if (p.size < 4) null
                 else runCatching {
+                    val id = decode(p[0])
                     AppCategory(
-                        id = decode(p[0]),
+                        id = id,
                         name = decode(p[1]),
+                        // Groups saved before the icons take the one they come with.
+                        icon = p.getOrNull(4) ?: DEFAULT_APP_CATEGORIES.firstOrNull { it.id == id }?.icon ?: NEW_GROUP_ICON,
                         isDistraction = p[2] == "1" || p[2].equals("true", ignoreCase = true),
                         visible = p[3] == "1" || p[3].equals("true", ignoreCase = true),
                     )
                 }.getOrNull()
             }.distinctBy { it.id }
             if (decoded.isNotEmpty()) {
-                return if (decoded.any { it.id == "all" }) decoded else decoded + AppCategory("all", "Todas", isDistraction = false, visible = true)
+                return withAll(decoded)
             }
         }
-        // Migrate from legacy hiddenSections / sectionOrder if present
-        val legacyHidden = prefs[hiddenSectionsKey].orEmpty()
-        val legacyOrder = prefs[sectionOrderKey]?.split(',')?.filter(String::isNotBlank).orEmpty()
-        val byId = DEFAULT_APP_CATEGORIES.associateBy { it.id }
-        val orderedIds = if (legacyOrder.isEmpty()) {
-            DEFAULT_APP_CATEGORIES.map { it.id }
-        } else {
-            val base = legacyOrder.filter { it in byId }.distinct().toMutableList()
-            // Insert "school" right after "apps" (or at start) when migrating from legacy 4-tab order
-            if ("school" !in base) {
-                val appsIdx = base.indexOf("apps")
-                base.add(if (appsIdx >= 0) appsIdx + 1 else 0, "school")
-            }
-            DEFAULT_APP_CATEGORIES.map { it.id }.forEach { if (it !in base) base.add(it) }
-            base
-        }
-        return orderedIds.mapNotNull { id ->
-            byId[id]?.copy(visible = id !in legacyHidden)
-        }
+        return DEFAULT_APP_CATEGORIES
     }
 
     private fun encodeAppCategories(categories: List<AppCategory>): String {
-        val normalized = if (categories.any { it.id == "all" }) categories else categories + AppCategory("all", "Todas", isDistraction = false, visible = true)
-        return normalized.joinToString("|") { cat ->
-            "${encode(cat.id)}~${encode(cat.name)}~${if (cat.isDistraction) "1" else "0"}~${if (cat.visible) "1" else "0"}"
+        return withAll(categories).joinToString("|") { cat ->
+            "${encode(cat.id)}~${encode(cat.name)}~${if (cat.isDistraction) "1" else "0"}~${if (cat.visible) "1" else "0"}~${cat.icon}"
         }
     }
+
+    private fun withAll(categories: List<AppCategory>) =
+        if (categories.any { it.id == ALL_APPS }) categories else categories + DEFAULT_APP_CATEGORIES.first { it.id == ALL_APPS }
 
     private fun decodeStringMap(text: String?): Map<String, String> = text.orEmpty().split('|').mapNotNull { pair ->
         val (k, v) = pair.split('=').takeIf { it.size == 2 }?.let { runCatching { decode(it[0]) to decode(it[1]) }.getOrNull() } ?: return@mapNotNull null
@@ -294,33 +300,6 @@ class SettingsRepository(context: Context) {
         }
     }
 
-    suspend fun setCategoryApps(categoryId: String, selectedPackages: Set<String>, currentCategoryByPackage: Map<String, String>) {
-        context.settings.edit { prefs ->
-            val map = decodeStringMap(prefs[appCategoryMapKey]).toMutableMap()
-            val dist = decodeStringMap(prefs[appDistractionMapKey]).toMutableMap()
-            currentCategoryByPackage.forEach { (pkg, currentCat) ->
-                when {
-                    pkg in selectedPackages && currentCat != categoryId -> {
-                        map[pkg] = categoryId
-                        dist.remove(pkg)
-                    }
-                    pkg !in selectedPackages && currentCat == categoryId -> {
-                        map[pkg] = "all"
-                        dist.remove(pkg)
-                    }
-                }
-            }
-            selectedPackages.forEach { pkg ->
-                if (map[pkg] != categoryId) {
-                    map[pkg] = categoryId
-                    dist.remove(pkg)
-                }
-            }
-            prefs[appCategoryMapKey] = encodeStringMap(map)
-            prefs[appDistractionMapKey] = encodeStringMap(dist)
-        }
-    }
-
     suspend fun deleteAppCategory(categoryId: String) {
         if (categoryId == "all") return
         context.settings.edit { prefs ->
@@ -349,7 +328,7 @@ class SettingsRepository(context: Context) {
                 else {
                     val id = decode(p[0])
                     val span = p[1].toIntOrNull() ?: 1
-                    val widgets = p[2].split(',').filter(String::isNotBlank).map { decode(it) }.filter { it in WIDGET_IDS }
+                    val widgets = p[2].split(',').filter(String::isNotBlank).map { decode(it) }.filter { it in WIDGET_IDS || androidWidgetId(it) != null }
                     // Widgets this version does not have are left out; a stack with none left disappears.
                     // Grid position, size and opacity; missing in layouts saved before.
                     val grid = p.drop(3).map { it.toIntOrNull() }

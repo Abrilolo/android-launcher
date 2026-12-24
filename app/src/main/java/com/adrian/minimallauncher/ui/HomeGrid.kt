@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.adrian.minimallauncher.data.BlockState
 import com.adrian.minimallauncher.data.LauncherApp
 import com.adrian.minimallauncher.data.LauncherSettings
 import com.adrian.minimallauncher.data.WidgetStackConfig
@@ -75,7 +76,14 @@ fun ClockTile(now: LocalDateTime, modifier: Modifier, onClick: () -> Unit, onLon
 }
 
 /** What the widgets read besides the time. A widget that needs more data gets it from here. */
-data class HomeData(val settings: LauncherSettings = LauncherSettings())
+data class HomeData(
+    val settings: LauncherSettings = LauncherSettings(),
+    /** What is hidden or locked now, so widgets of those apps are covered. */
+    val blockStates: Map<String, BlockState> = emptyMap(),
+    /** Bank apps; their widgets are not offered, since they would show balances without the fingerprint. */
+    val bankPackages: Set<String> = emptySet(),
+    val onOpenApp: (String) -> Unit = {},
+)
 
 /**
  * A widget page: the page's widget stacks, and on the main page ([essentialApps]) the essential apps below them.
@@ -109,7 +117,7 @@ fun HomeGrid(
             .fillMaxSize()
             .onGloballyPositioned { scroller.viewport = it }
             .verticalScroll(scroll)
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = PAGE_SIDE)
             .padding(top = 8.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {

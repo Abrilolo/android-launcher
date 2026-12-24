@@ -15,8 +15,9 @@ data class GridSize(val w: Int, val h: Int) {
 val WIDGET_IDS = setOf("clock", "alarms", "world", "vault")
 
 /** Sizes a widget may take; resizing snaps between these. The clock reads best big. */
-fun sizesFor(widgetId: String): List<GridSize> = when (widgetId) {
-    "clock" -> listOf(GridSize(4, 2), GridSize(2, 2))
+fun sizesFor(widgetId: String): List<GridSize> = when {
+    isSystemWidget(widgetId) -> SYSTEM_WIDGET_SIZES
+    widgetId == "clock" -> listOf(GridSize(4, 2), GridSize(2, 2))
     else -> listOf(GridSize(2, 2), GridSize(4, 2))
 }
 
@@ -27,6 +28,16 @@ val APPS_DEFAULT_LAYOUT = listOf(WidgetStackConfig("stack_clock", listOf("clock"
 fun WidgetStackConfig.allowedSizes(): List<GridSize> =
     widgetIds.map { sizesFor(it).toSet() }.reduceOrNull { a, b -> a intersect b }?.toList()?.takeIf { it.isNotEmpty() }
         ?: sizesFor(widgetIds.firstOrNull().orEmpty())
+
+/**
+ * The stack with [added] swiped in after its own widgets. Widgets that sit bare on the page (the clock, the ones of
+ * other apps) get a card once one that needs it joins them.
+ */
+fun WidgetStackConfig.withWidgets(added: List<String>): WidgetStackConfig {
+    val all = (widgetIds + added).distinct()
+    fun needsCard(id: String) = defaultBgAlpha(listOf(id)) > 0f
+    return copy(widgetIds = all, bgAlpha = if (bgAlpha == 0f && widgetIds.none(::needsCard) && all.any(::needsCard)) 1f else bgAlpha)
+}
 
 val WidgetStackConfig.isPlaced: Boolean get() = col >= 0 && row >= 0 && w > 0 && h > 0
 val WidgetStackConfig.size: GridSize get() = GridSize(w, h)

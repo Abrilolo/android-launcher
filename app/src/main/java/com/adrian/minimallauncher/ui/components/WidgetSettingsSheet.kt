@@ -20,6 +20,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.adrian.minimallauncher.data.GRID_COLUMNS
+import com.adrian.minimallauncher.data.GridSize
 import com.adrian.minimallauncher.data.WidgetStackConfig
 import com.adrian.minimallauncher.feature.LauncherAccent
 import com.adrian.minimallauncher.feature.SmallLabel
@@ -58,7 +60,7 @@ fun WidgetSettingsSheet(
 ) {
     var alpha by remember(stack.id) { mutableFloatStateOf(stack.bgAlpha) }
     val first = stack.widgetIds.firstOrNull().orEmpty()
-    val title = if (stack.widgetIds.size > 1) "PILA · ${stack.widgetIds.size}" else (WIDGET_LABELS[first] ?: first).uppercase()
+    val title = if (stack.widgetIds.size > 1) "PILA · ${stack.widgetIds.size}" else widgetLabel(first).uppercase()
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
@@ -96,7 +98,9 @@ fun WidgetSettingsSheet(
                             .height(GRID_CELL_HEIGHT * rows + GRID_GAP * (rows - 1))
                             .widgetCard(alpha),
                     ) {
-                        WidgetContent(first, data, now, {}, {}, padded = alpha > 0f || stack.widgetIds.size > 1)
+                        CompositionLocalProvider(LocalWidgetSample provides GridSize(cols, stack.h.coerceAtLeast(rows))) {
+                            WidgetContent(first, data, now, {}, {}, padded = alpha > 0f || stack.widgetIds.size > 1)
+                        }
                     }
                 }
 

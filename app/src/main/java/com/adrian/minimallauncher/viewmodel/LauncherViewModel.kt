@@ -7,7 +7,6 @@ import com.adrian.minimallauncher.data.APPS_DEFAULT_LAYOUT
 import com.adrian.minimallauncher.data.AppCategory
 import com.adrian.minimallauncher.data.APPS_PAGE
 import com.adrian.minimallauncher.data.AppRepository
-import com.adrian.minimallauncher.data.AppSection
 import com.adrian.minimallauncher.data.DEFAULT_APP_CATEGORIES
 import com.adrian.minimallauncher.data.DEFAULT_HOME_PAGES
 import com.adrian.minimallauncher.data.DEFAULT_WIDGET_LAYOUT
@@ -19,6 +18,7 @@ import com.adrian.minimallauncher.data.LauncherApp
 import com.adrian.minimallauncher.data.LauncherSettings
 import com.adrian.minimallauncher.data.SettingsRepository
 import com.adrian.minimallauncher.data.fits
+import com.adrian.minimallauncher.data.withWidgets
 import com.adrian.minimallauncher.data.firstFreeSpot
 import com.adrian.minimallauncher.data.placed
 import com.adrian.minimallauncher.data.WidgetStackConfig
@@ -28,6 +28,7 @@ import com.adrian.minimallauncher.data.BlockType
 import com.adrian.minimallauncher.data.UsageRepository
 import com.adrian.minimallauncher.AppBlockService
 import com.adrian.minimallauncher.BlockedActivity
+import com.adrian.minimallauncher.SystemWidgets
 import com.adrian.minimallauncher.data.TrustedClock
 import java.time.LocalDateTime
 import kotlinx.coroutines.delay
@@ -62,10 +63,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val apps: StateFlow<List<LauncherApp>> = combine(
         _rawApps,
         appCategories,
-        settings.appCategoryMap,
-        settings.appDistractionMap,
+        combine(settings.appCategoryMap, settings.appDistractionMap, settings.homeApps, ::Triple),
         blockConfig,
-    ) { raw, categories, catMap, distMap, blocks ->
+    ) { raw, categories, (catMap, distMap, homeApps), blocks ->
         val validIds = categories.map { it.id }.toSet()
         val distractionById = categories.associate { it.id to it.isDistraction }
         raw.map { app ->
@@ -77,13 +77,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val isDistraction = distMap[app.packageName]
                 ?: distractionById[catId]
                 ?: false
-            val section = when (catId) {
-                "apps" -> AppSection.ESSENTIAL
-                "entertainment" -> AppSection.ENTERTAINMENT
-                "games" -> AppSection.GAMES
-                else -> AppSection.OTHER
-            }
-            app.copy(categoryId = catId, section = section, isEntertainment = isDistraction, block = blocks.rules[app.packageName] ?: if (isDistraction) BlockType.HIDE else BlockType.NONE)
+            app.copy(categoryId = catId, onHome = app.packageName in homeApps, block = blocks.rules[app.packageName] ?: if (isDistraction) BlockType.HIDE else BlockType.NONE)
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -107,6 +101,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     init {
         refreshApps()
+        viewModelScope.launch {
+            val placed = settings.widgetLayouts.first().values.flatten().flatMap { it.widgetIds }
+            SystemWidgets.keepOnly(placed)
+        }
     }
 
     fun refreshApps() {
@@ -153,6 +151,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { settings.setAppCategories(updated) }
     }
 
+    fun setAppCategoryIcon(id: String, icon: String) {
+        val updated = appCategories.value.map { if (it.id == id) it.copy(icon = icon) else it }
+        viewModelScope.launch { settings.setAppCategories(updated) }
+    }
+
     fun setAppCategoryDistraction(id: String, isDistraction: Boolean) {
         if (id == "all") return
         val updated = appCategories.value.map { if (it.id == id) it.copy(isDistraction = isDistraction) else it }
@@ -163,11 +166,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun moveSection(section: String, delta: Int) { viewModelScope.launch { settings.moveSection(section, delta) } }
     fun deleteAppCategory(id: String) { viewModelScope.launch { settings.deleteAppCategory(id) } }
     fun setAppCategory(packageName: String, categoryId: String) { viewModelScope.launch { settings.setAppCategory(packageName, categoryId) } }
-    fun setCategoryApps(categoryId: String, selectedPackages: Set<String>) {
-        val currentByPkg = apps.value.filterNot { it.isVault }.associate { it.packageName to it.categoryId }
-        viewModelScope.launch { settings.setCategoryApps(categoryId, selectedPackages, currentByPkg) }
-    }
-
+    fun setOnHome(packageName: String, onHome: Boolean) { viewModelScope.launch { settings.setOnHome(packageName, onHome) } }
     // One change at a time, each on top of what was last written.
     private val settingsLock = Mutex()
     fun updateLauncherSettings(change: (LauncherSettings) -> LauncherSettings) {
@@ -205,19 +204,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val targetIndex = stacks.indexOfFirst { it.id == targetId }
         if (targetIndex < 0 || draggedId == targetId) return@updatePageLayout
         val target = stacks[targetIndex]
-        val merged = (target.widgetIds + dragged.widgetIds).distinct()
-        val alpha = if (target.widgetIds == listOf("clock") && target.bgAlpha == 0f && merged.size > 1) 1f else target.bgAlpha
-        stacks[targetIndex] = target.copy(widgetIds = merged, bgAlpha = alpha)
+        stacks[targetIndex] = target.withWidgets(dragged.widgetIds)
         stacks.remove(dragged)
     }
 
     fun removeStack(pageId: String, stackId: String) = updatePageLayout(pageId) { stacks ->
+        SystemWidgets.forget(stacks.filter { it.id == stackId }.flatMap { it.widgetIds })
         stacks.removeAll { it.id == stackId }
     }
 
     fun removeWidgetFromStack(pageId: String, stackId: String, widgetId: String) = updatePageLayout(pageId) { stacks ->
         val index = stacks.indexOfFirst { it.id == stackId }
         if (index >= 0) {
+            SystemWidgets.forget(listOf(widgetId))
             val remaining = stacks[index].widgetIds - widgetId
             if (remaining.isEmpty()) stacks.removeAt(index) else stacks[index] = stacks[index].copy(widgetIds = remaining)
         }
@@ -231,11 +230,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun addWidgetToStack(pageId: String, stackId: String, widgetId: String) = updatePageLayout(pageId) { stacks ->
         val index = stacks.indexOfFirst { it.id == stackId }
-        if (index >= 0 && widgetId !in stacks[index].widgetIds) {
-            val s = stacks[index]
-            val alpha = if (s.widgetIds == listOf("clock") && s.bgAlpha == 0f) 1f else s.bgAlpha
-            stacks[index] = s.copy(widgetIds = s.widgetIds + widgetId, bgAlpha = alpha)
-        }
+        if (index >= 0) stacks[index] = stacks[index].withWidgets(listOf(widgetId))
     }
 
     /** Places a widget at [at] when it fits there (dragged from the catalog), else in the first free spot, like One UI's "Añadir". */
@@ -267,6 +262,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val main = if (current.mainId == pageId) remaining.first { it.kind == PageKind.APPS }.id else current.mainId
         savePages(HomePages(remaining, main))
         if (page.kind == PageKind.WIDGETS) {
+            SystemWidgets.forget(widgetLayouts.value[pageId].orEmpty().flatMap { it.widgetIds })
             viewModelScope.launch { settings.setWidgetLayouts(widgetLayouts.value - pageId) }
         }
     }

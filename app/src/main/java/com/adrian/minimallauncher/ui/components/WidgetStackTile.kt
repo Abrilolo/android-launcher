@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -76,6 +77,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.zIndex
 import com.adrian.minimallauncher.data.GRID_COLUMNS
+import com.adrian.minimallauncher.data.GridSize
 import com.adrian.minimallauncher.data.WidgetStackConfig
 import com.adrian.minimallauncher.data.defaultBgAlpha
 import com.adrian.minimallauncher.feature.CardFill
@@ -94,6 +96,9 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.delay
+import com.adrian.minimallauncher.SystemWidgets
+import com.adrian.minimallauncher.data.hasSystemWidget
+import com.adrian.minimallauncher.data.isSystemWidget
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import com.adrian.minimallauncher.feature.vault.VaultWidget
@@ -109,6 +114,10 @@ val WIDGET_LABELS = mapOf(
     "world" to "Reloj Mundial",
     "vault" to "Bancos",
 )
+
+/** A widget's name; the ones of other apps bring theirs. */
+fun widgetLabel(widgetId: String): String =
+    WIDGET_LABELS[widgetId] ?: if (isSystemWidget(widgetId)) SystemWidgets.label(widgetId) else widgetId
 
 /**
  * A customizable tile or smart stack of tiles on the home screen.
@@ -171,7 +180,7 @@ fun WidgetStackTile(
 
     val shownIndex = pagerState.currentPage.coerceIn(0, (stack.widgetIds.size - 1).coerceAtLeast(0))
     val activeWidget = stack.widgetIds.getOrNull(shownIndex) ?: ""
-    val activeLabel = WIDGET_LABELS[activeWidget] ?: activeWidget.uppercase()
+    val activeLabel = widgetLabel(activeWidget)
     val padded = stack.widgetIds.size > 1 || stack.bgAlpha > 0f
 
     Box(
@@ -197,6 +206,8 @@ fun WidgetStackTile(
                         state = pagerState,
                         modifier = Modifier.fillMaxSize(),
                         userScrollEnabled = !isEditMode && !isSelected,
+                        // Widgets of other apps stay loaded while swiped away; rebuilding their view flickers and loses its scroll.
+                        beyondViewportPageCount = if (stack.hasSystemWidget) stack.widgetIds.size else 0,
                     ) { page ->
                         val widgetId = stack.widgetIds.getOrNull(page) ?: return@HorizontalPager
                         Box(
@@ -610,7 +621,7 @@ private fun StackEditorDialog(
     val cols = (if (stack.w > 0) stack.w else if (stack.span >= 2) 4 else 2).coerceIn(1, GRID_COLUMNS)
     val rows = (if (stack.h > 0) stack.h else 2).coerceIn(1, 3)
     val previewHeight = GRID_CELL_HEIGHT * rows + GRID_GAP * (rows - 1)
-    val currentTitle = stack.widgetIds.getOrNull(pagerState.currentPage)?.let { WIDGET_LABELS[it] ?: it } ?: "Agregar widget"
+    val currentTitle = stack.widgetIds.getOrNull(pagerState.currentPage)?.let { widgetLabel(it) } ?: "Agregar widget"
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
@@ -655,7 +666,7 @@ private fun StackEditorDialog(
 
                         if (page < stack.widgetIds.size) {
                             val widgetId = stack.widgetIds[page]
-                            val label = WIDGET_LABELS[widgetId] ?: widgetId
+                            val label = widgetLabel(widgetId)
                             val bg = if (widgetId == "clock" && stack.bgAlpha == 0f) 0f else stack.bgAlpha.coerceAtLeast(defaultBgAlpha(listOf(widgetId)))
                             // Outer unbordered Box gives room for the top-left MinusBadge so no border crosses through it.
                             Box(Modifier.width(previewWidth + 20.dp).padding(10.dp)) {
@@ -667,7 +678,9 @@ private fun StackEditorDialog(
                                         .background(CardFill.copy(alpha = bg), TileShape)
                                         .border(1.dp, Color(0xFF606066), TileShape),
                                 ) {
-                                    WidgetContent(widgetId, data, now, {}, {}, padded = bg > 0f || stack.widgetIds.size > 1)
+                                    CompositionLocalProvider(LocalWidgetSample provides GridSize(cols, stack.h.coerceAtLeast(rows))) {
+                                        WidgetContent(widgetId, data, now, {}, {}, padded = bg > 0f || stack.widgetIds.size > 1)
+                                    }
                                     // Swallow taps inside the preview so it doesn't open the module while editing the stack.
                                     Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { } })
                                 }
@@ -800,6 +813,10 @@ fun WidgetContent(
 ) {
     val fillMod = Modifier.fillMaxSize()
     val onClick = { onOpenModule(widgetId) }
+    if (isSystemWidget(widgetId)) {
+        SystemWidgetTile(widgetId, data, fillMod)
+        return
+    }
     when (widgetId) {
         "clock" -> ClockTile(now, fillMod, { onOpenModule("alarms") }, onLongClick, padded = padded)
         "alarms" -> AlarmTile(now, fillMod, onClick, onLongClick)
@@ -812,7 +829,7 @@ fun WidgetContent(
         }
         else -> Tile(fillMod, onClick, onLongClick) {
             Text(
-                WIDGET_LABELS[widgetId] ?: widgetId.uppercase(),
+                widgetLabel(widgetId),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )

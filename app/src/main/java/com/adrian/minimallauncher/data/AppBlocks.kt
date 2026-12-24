@@ -39,6 +39,25 @@ data class FocusWindow(
     }
 }
 
+/** The hours of the day a limited app may be opened in, every day. Same start and end is the whole day. */
+data class OpenHours(val start: LocalTime = LocalTime.of(14, 30), val end: LocalTime = LocalTime.of(22, 0)) {
+    private fun has(time: LocalTime) = when {
+        end > start -> time >= start && time < end
+        end < start -> time >= start || time < end
+        else -> true
+    }
+
+    /** [at] itself when it is inside these hours, or the next time they start. */
+    fun nextOpen(at: LocalDateTime): LocalDateTime = when {
+        has(at.toLocalTime()) -> at
+        at.toLocalTime() < start -> at.toLocalDate().atTime(start)
+        else -> at.toLocalDate().plusDays(1).atTime(start)
+    }
+
+    /** Whether every moment of [other] is also in these hours. */
+    fun contains(other: OpenHours) = (0 until DAY_MINUTES).all { LocalTime.ofSecondOfDay(it * 60L).let { t -> !other.has(t) || has(t) } }
+}
+
 /** Shared by every limited app; each app has its own count. */
 data class UsageLimit(val dailyMinutes: Int = 30, val sessionMinutes: Int = 10, val restMinutes: Int = 60)
 
@@ -111,6 +130,8 @@ data class BlockConfig(
     val rules: Map<String, BlockType> = emptyMap(),
     val windows: List<FocusWindow> = DEFAULT_WINDOWS,
     val limit: UsageLimit = UsageLimit(),
+    /** Limited apps that only open in some hours; the others can use their time all day. */
+    val hours: Map<String, OpenHours> = emptyMap(),
 ) {
     /** The apps that are really refused; hiding only tidies the lists. */
     val strict: Map<String, BlockType> get() = rules.filterValues { it == BlockType.SCHEDULE || it == BlockType.LIMIT }
@@ -126,10 +147,15 @@ data class BlockConfig(
 
     /**
      * Whether [next] gives more room than this: a blocked or limited app changes its rule, more time is allowed, or
-     * the schedules leave free some moment they covered. Hiding is not counted, since a hidden app opens anyway.
+     * the schedules leave free some moment they covered, or a limited app opens in more hours. Hiding is not counted, since a hidden app opens anyway.
      */
     fun loosenedBy(next: BlockConfig): Boolean {
         if (strict.any { (pkg, type) -> next.rules[pkg] != type }) return true
+        val moreHours = strict.any { (pkg, type) ->
+            val now = hours[pkg]
+            type == BlockType.LIMIT && now != null && !now.contains(next.hours[pkg] ?: ALL_DAY)
+        }
+        if (moreHours) return true
         if (BlockType.LIMIT in strict.values) {
             if (next.limit.dailyMinutes > limit.dailyMinutes || next.limit.sessionMinutes > limit.sessionMinutes || next.limit.restMinutes < limit.restMinutes) return true
         }
@@ -151,12 +177,21 @@ data class BlockConfig(
             BlockType.NONE -> BlockState.Open
             BlockType.HIDE -> if (focusUntil(now) != null) BlockState.Hidden else BlockState.Open
             BlockType.SCHEDULE -> focusUntil(now)?.let(BlockState::OutOfSchedule) ?: BlockState.Open
-            BlockType.LIMIT -> (usage ?: AppUsage()).state(now.epochMs(), now.toLocalDate().toEpochDay(), limit)
+            BlockType.LIMIT -> {
+                val open = hours[packageName] ?: ALL_DAY
+                val next = open.nextOpen(now)
+                if (next != now) return BlockState.OutOfSchedule(next)
+                val state = (usage ?: AppUsage()).state(now.epochMs(), now.toLocalDate().toEpochDay(), limit)
+                // A rest that ends after closing time lasts until the next opening.
+                if (state is BlockState.Resting) BlockState.Resting(open.nextOpen(state.until)) else state
+            }
         }
     }
 }
 
 fun LocalDateTime.epochMs(): Long = atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+private val ALL_DAY = OpenHours(LocalTime.MIDNIGHT, LocalTime.MIDNIGHT)
 
 val DEFAULT_WINDOWS = listOf(
     FocusWindow("Mañana", LocalTime.of(6, 0), LocalTime.NOON),

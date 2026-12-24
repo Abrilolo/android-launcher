@@ -51,6 +51,7 @@ import com.adrian.minimallauncher.data.FocusWindow
 import com.adrian.minimallauncher.data.LauncherApp
 import com.adrian.minimallauncher.data.MAX_DAILY_MINUTES
 import com.adrian.minimallauncher.data.NEVER_BLOCKED
+import com.adrian.minimallauncher.data.OpenHours
 import com.adrian.minimallauncher.feature.rememberEditorExit
 import com.adrian.minimallauncher.data.TrustedClock
 import com.adrian.minimallauncher.feature.AppIconAction
@@ -169,6 +170,24 @@ fun SettingsScreen(
                 MinutesRow("Cada rato", limit.sessionMinutes, 5, 5..60) { step -> onConfig { it.copy(limit = it.limit.copy(sessionMinutes = step(it.limit.sessionMinutes))) } }
                 MinutesRow("Descanso", limit.restMinutes, 15, 15..240) { step -> onConfig { it.copy(limit = it.limit.copy(restMinutes = step(it.limit.restMinutes))) } }
                 SmallLabel("Cada app tiene su propia cuenta, de una hora al día como máximo")
+            }
+
+            val limited = apps.filter { it.block == BlockType.LIMIT && !it.isVault }.sortedBy { it.label.lowercase() }
+            if (limited.isNotEmpty()) SectionTitle("SOLO ABREN EN ESTAS HORAS")
+            limited.forEach { app ->
+                val hours = config.hours[app.packageName]
+                val setHours: (OpenHours?) -> Unit = { value ->
+                    onConfig { it.copy(hours = if (value == null) it.hours - app.packageName else it.hours + (app.packageName to value)) }
+                }
+                ModuleCard {
+                    SettingRow(app.label, if (hours == null) "Todo el día" else null) {
+                        ModuleSwitch(hours != null, { on -> setHours(if (on) OpenHours() else null) }, "Horas de ${app.label}")
+                    }
+                    if (hours != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TimeButton("Desde", hours.start, Modifier.weight(1f)) { setHours(hours.copy(start = it)) }
+                        TimeButton("Hasta", hours.end, Modifier.weight(1f)) { setHours(hours.copy(end = it)) }
+                    }
+                }
             }
 
             SectionTitle("GENERAL")

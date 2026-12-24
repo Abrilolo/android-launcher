@@ -23,7 +23,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.fragment.app.FragmentActivity
+import com.adrian.minimallauncher.SystemWidgets
 import com.adrian.minimallauncher.data.PageKind
+import com.adrian.minimallauncher.data.offeredProvider
 import com.adrian.minimallauncher.feature.vault.VaultScreen
 import com.adrian.minimallauncher.feature.vault.unlockVault
 import com.adrian.minimallauncher.ui.components.LocalReactions
@@ -50,7 +52,7 @@ fun LauncherScreen(viewModel: LauncherViewModel) {
     // Bancos, once the fingerprint or PIN is confirmed.
     var showVault by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val homeData = HomeData(settings)
+    val homeData = HomeData(settings, blockStates, remember(apps) { apps.filter { it.isVault }.map { it.packageName }.toSet() }, viewModel::openApp)
     // What tapping a widget opens. Alarms belong to the phone's clock app.
     val openWidget: (String) -> Unit = { id ->
         when (id) {
@@ -89,7 +91,15 @@ fun LauncherScreen(viewModel: LauncherViewModel) {
                 onDeletePage = viewModel::deletePage,
                 onSetMain = viewModel::setMainPage,
                 onAddWidget = { pageId, widgetId, stackId, size, at ->
-                    if (stackId != null) viewModel.addWidgetToStack(pageId, stackId, widgetId)
+                    if (offeredProvider(widgetId) != null) {
+                        // Android asks for permission first; it is placed once it says yes.
+                        (context as? FragmentActivity)?.let { activity ->
+                            SystemWidgets.add(activity, widgetId) { id ->
+                                if (stackId != null) viewModel.addWidgetToStack(pageId, stackId, id)
+                                else viewModel.addWidgetAsNewStack(pageId, id, size.w, size.h, at)
+                            }
+                        }
+                    } else if (stackId != null) viewModel.addWidgetToStack(pageId, stackId, widgetId)
                     else viewModel.addWidgetAsNewStack(pageId, widgetId, size.w, size.h, at)
                     if (widgetId == "world") showCities = true
                 },
@@ -112,7 +122,7 @@ fun LauncherScreen(viewModel: LauncherViewModel) {
                     onSetAlpha = { stackId, alpha -> viewModel.setWidgetAlpha(page.id, stackId, alpha) },
                     modifier = screenModifier,
                     essentialApps = if (page.kind == PageKind.APPS) {
-                        apps.filter { it.categoryId == "apps" && blockStates[it.packageName]?.unlisted != true }.sortedBy { it.label.lowercase() }
+                        apps.filter { it.onHome && blockStates[it.packageName]?.unlisted != true }.sortedBy { it.label.lowercase() }
                     } else {
                         emptyList()
                     },
@@ -138,10 +148,11 @@ fun LauncherScreen(viewModel: LauncherViewModel) {
                         blockStates = blockStates,
                         onOpenApp = viewModel::openApp,
                         onSetAppCategory = viewModel::setAppCategory,
-                        onSetCategoryApps = viewModel::setCategoryApps,
+                        onSetOnHome = viewModel::setOnHome,
                         onSetAppBlock = { pkg, type -> saveBlocks(blockConfig.copy(rules = blockConfig.rules + (pkg to type))) },
                         onAddCategory = viewModel::addAppCategory,
                         onRenameCategory = viewModel::renameAppCategory,
+                        onSetCategoryIcon = viewModel::setAppCategoryIcon,
                         onSetCategoryDistraction = viewModel::setAppCategoryDistraction,
                         onSetCategoryVisible = viewModel::setSectionVisible,
                         onMoveCategory = viewModel::moveSection,

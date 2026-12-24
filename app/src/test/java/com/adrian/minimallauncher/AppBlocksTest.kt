@@ -6,6 +6,7 @@ import com.adrian.minimallauncher.data.BlockState
 import com.adrian.minimallauncher.data.BlockType
 import com.adrian.minimallauncher.data.FocusWindow
 import com.adrian.minimallauncher.data.MINUTE_MS
+import com.adrian.minimallauncher.data.OpenHours
 import com.adrian.minimallauncher.data.UsageLimit
 import com.adrian.minimallauncher.data.WEEK_MS
 import com.adrian.minimallauncher.data.recentChanges
@@ -78,6 +79,43 @@ class AppBlocksTest {
         assertEquals(BlockState.Open, usage.at(at(11, 8)))
         // Leaving for a moment does not.
         assertTrue(usage.use(at(11, 12), 2).at(at(11, 14)).blocks)
+    }
+
+    @Test fun aLimitedAppWithHoursOnlyOpensInsideThem() {
+        val instagram = config.copy(rules = mapOf("ig" to BlockType.LIMIT), hours = mapOf("ig" to OpenHours()), limit = limit)
+        fun state(usage: AppUsage?, time: LocalDateTime) = instagram.stateOf("ig", BlockType.LIMIT, usage, time)
+
+        assertEquals(BlockState.OutOfSchedule(at(14, 30)), state(null, at(9)))
+        assertEquals(BlockState.OutOfSchedule(at(14, 30)), state(null, at(14, 29)))
+        assertEquals(BlockState.Open, state(null, at(14, 30)))
+        assertEquals(BlockState.Open, state(null, at(21, 59)))
+        assertEquals(BlockState.OutOfSchedule(at(14, 30, day = 23)), state(null, at(22)))
+
+        // The rest would end at 22:40, when it is closed.
+        assertEquals(BlockState.Resting(at(14, 30, day = 23)), state(AppUsage().use(at(21, 30), 10), at(21, 45)))
+        val spent = AppUsage().use(at(15), 10).use(at(17), 10).use(at(19), 10)
+        assertEquals(BlockState.Spent, state(spent, at(21)))
+        assertEquals(BlockState.Open, state(spent, at(14, 30, day = 23)))
+        // Another limited app keeps the whole day.
+        assertEquals(BlockState.Open, instagram.stateOf("other", BlockType.LIMIT, null, at(9)))
+    }
+
+    @Test fun hoursCrossingMidnightStayOpen() {
+        val night = OpenHours(LocalTime.of(22, 0), LocalTime.of(1, 0))
+        assertEquals(at(0, 30), night.nextOpen(at(0, 30)))
+        assertEquals(at(22), night.nextOpen(at(1)))
+    }
+
+    @Test fun onlyMoreHoursCountAsAChange() {
+        val allDay = config.copy(rules = mapOf("ig" to BlockType.LIMIT))
+        fun hours(from: Int, to: Int) = allDay.copy(hours = mapOf("ig" to OpenHours(LocalTime.of(from, 0), LocalTime.of(to, 0))))
+        assertFalse(allDay.loosenedBy(hours(14, 22)))
+        assertFalse(hours(14, 22).loosenedBy(hours(15, 21)))
+        assertFalse(hours(14, 22).loosenedBy(hours(14, 22)))
+        assertTrue(hours(14, 22).loosenedBy(allDay))
+        assertTrue(hours(14, 22).loosenedBy(hours(13, 22)))
+        assertTrue(hours(14, 22).loosenedBy(hours(14, 23)))
+        assertTrue(hours(14, 22).loosenedBy(hours(16, 16)))
     }
 
     @Test fun callsAndPhoneSettingsAlwaysOpen() {
