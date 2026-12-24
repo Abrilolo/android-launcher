@@ -316,6 +316,8 @@ Funcionalidad: falta mucho trabajo (aprobación general del boceto, 2026-10-29).
 
 ### Inicio y páginas
 
+- [ ] Pedido (2026-12-23): "que solo ocupe su espacio y que me deje espacio para poner mínimo uno de los widgets chiquitos". Las apps del inicio ocupan la mitad izquierda, dentro de la cuadrícula; a su lado caben widgets de 2×2, y al añadir uno chico desde el catálogo cae ahí si es el primer hueco libre. **Por validar.**
+
 Petición (2026-10-21): "Apps debe ser la vista principal y los widgets son como la otra vista. Quiero que primero se vean las apps." Además, organizar pantallas como en Samsung (One UI) al mantener presionado el inicio.
 
 Base existente: modo EDITAR del inicio con pilas de widgets, ancho de 1 o 2 columnas, mover y agregar a pila (`WidgetStackConfig`, `ui/components/WidgetStackTile.kt`, sin commit al registrar esto).

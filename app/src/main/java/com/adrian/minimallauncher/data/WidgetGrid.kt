@@ -61,6 +61,16 @@ fun List<WidgetStackConfig>.firstFreeSpot(w: Int, h: Int): Pair<Int, Int> {
 /** Rows in use, so the page knows how tall to draw the grid. */
 fun List<WidgetStackConfig>.usedRows(): Int = maxOfOrNull { it.row + it.h } ?: 0
 
+/** Columns the home apps take; the other half of the page is free for widgets. */
+const val HOME_APPS_COLUMNS = 2
+
+/** Row where the list of home apps starts: the first place on the left where its [rows] fit between the widgets. */
+fun List<WidgetStackConfig>.homeAppsRow(rows: Int): Int = generateSequence(0) { it + 1 }.first { fits(0, it, HOME_APPS_COLUMNS, rows) }
+
+/** The widgets plus the cells the home apps take, to look for a free spot that does not push the apps away. */
+fun List<WidgetStackConfig>.withHomeApps(rows: Int): List<WidgetStackConfig> =
+    if (rows == 0) this else this + WidgetStackConfig("home_apps", emptyList(), col = 0, row = homeAppsRow(rows), w = HOME_APPS_COLUMNS, h = rows)
+
 /**
  * Gives every stack a cell. Layouts saved before the grid existed only had a 1/2-column span;
  * they are laid out in their saved order: half width becomes 2×2, full width 4×2.

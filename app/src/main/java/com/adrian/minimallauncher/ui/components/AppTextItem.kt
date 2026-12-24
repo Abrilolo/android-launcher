@@ -32,10 +32,10 @@ fun AppTextItem(
     locked: Boolean = false,
     badge: String? = null,
     onLongClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier.fillMaxWidth(),
 ) {
     Row(
-        Modifier
-            .fillMaxWidth()
+        modifier
             .height(appItemHeight())
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         verticalAlignment = Alignment.CenterVertically,

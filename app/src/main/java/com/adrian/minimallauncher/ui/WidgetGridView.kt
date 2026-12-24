@@ -49,10 +49,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.adrian.minimallauncher.data.GRID_COLUMNS
+import com.adrian.minimallauncher.data.HOME_APPS_COLUMNS
 import com.adrian.minimallauncher.data.WidgetStackConfig
 import com.adrian.minimallauncher.data.allowedSizes
 import com.adrian.minimallauncher.data.fits
 import com.adrian.minimallauncher.data.GridSize
+import com.adrian.minimallauncher.data.homeAppsRow
 import com.adrian.minimallauncher.data.usedRows
 import com.adrian.minimallauncher.feature.LauncherAccent
 import com.adrian.minimallauncher.feature.LauncherDanger
@@ -114,6 +116,7 @@ private data class DropPreview(val col: Int, val row: Int, val w: Int, val h: In
  * A widget page's 4-column grid.
  * - Long-pressing a widget selects it in place (showing the One UI corner resize frame + 3-option popup).
  * - Long-pressing empty space on the page enters full-page [editMode].
+ * - [homeApps] take [homeAppsRows] rows of the left half, in the first place where they fit between the widgets.
  */
 @Composable
 fun WidgetGridView(
@@ -130,17 +133,21 @@ fun WidgetGridView(
     onRemoveStack: (stackId: String) -> Unit = {},
     onSetAlpha: (stackId: String, alpha: Float) -> Unit = { _, _ -> },
     scroller: EdgeScroller? = null,
+    homeAppsRows: Int = 0,
+    homeApps: @Composable (minWidth: Dp, maxWidth: Dp) -> Unit = { _, _ -> },
 ) {
     var selectedStackId by LocalSelectedStack.current
     val reactions = LocalReactions.current
     BackHandler(enabled = selectedStackId != null) { selectedStackId = null }
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val cellW = (maxWidth - GRID_GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS
+        val pageW = maxWidth
+        val cellW = (pageW - GRID_GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS
         val stepX = cellW + GRID_GAP
         val stepY = GRID_CELL_HEIGHT + GRID_GAP
         // While editing or resizing a selected widget, two empty rows below give room to drag widgets down.
-        val rows = stacks.usedRows() + if (editMode || selectedStackId != null) 2 else 0
+        val appsRow = if (homeAppsRows > 0) stacks.homeAppsRow(homeAppsRows) else 0
+        val rows = maxOf(stacks.usedRows(), appsRow + homeAppsRows) + if (editMode || selectedStackId != null) 2 else 0
         var preview by remember { mutableStateOf<DropPreview?>(null) }
         var gridCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
         val density = LocalDensity.current
@@ -199,6 +206,12 @@ fun WidgetGridView(
                 ) {
                     if (p.merge) SmallLabel("PILA", color = Color.White)
                 }
+            }
+            if (homeAppsRows > 0) {
+                val half = spanSize(cellW, HOME_APPS_COLUMNS)
+                // Long names may use the other half only while no widget is there.
+                val alone = stacks.fits(HOME_APPS_COLUMNS, appsRow, GRID_COLUMNS - HOME_APPS_COLUMNS, homeAppsRows)
+                Box(Modifier.offset(y = stepY * appsRow)) { homeApps(half, if (alone) pageW else half) }
             }
             stacks.forEach { stack ->
                 key(stack.id) {

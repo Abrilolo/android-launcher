@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -44,6 +45,7 @@ import com.adrian.minimallauncher.ui.components.AppTextItem
 import com.adrian.minimallauncher.ui.components.DotIcon
 import com.adrian.minimallauncher.ui.components.DotIcons
 import com.adrian.minimallauncher.ui.components.DotMatrixText
+import com.adrian.minimallauncher.ui.components.appItemHeight
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
@@ -51,6 +53,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -86,7 +89,8 @@ data class HomeData(
 )
 
 /**
- * A widget page: the page's widget stacks, and on the main page ([essentialApps]) the essential apps below them.
+ * A widget page: the page's widget stacks, and on the main page the [essentialApps] on the left half, in the
+ * [homeAppsRows] rows kept for them, with room for small widgets beside them.
  * Long press (anywhere on empty space, handled by the pages host) turns on edit mode, where each stack shows its own controls.
  */
 @Composable
@@ -105,6 +109,7 @@ fun HomeGrid(
     onRemoveStack: (stackId: String) -> Unit = {},
     onSetAlpha: (stackId: String, alpha: Float) -> Unit = { _, _ -> },
     essentialApps: List<LauncherApp> = emptyList(),
+    homeAppsRows: Int = 0,
     isLocked: (LauncherApp) -> Boolean = { false },
     onOpenApp: (String) -> Unit = {},
 ) {
@@ -135,13 +140,11 @@ fun HomeGrid(
             onRemoveStack = onRemoveStack,
             onSetAlpha = onSetAlpha,
             scroller = scroller,
-        )
-
-        if (essentialApps.isNotEmpty()) {
+            homeAppsRows = homeAppsRows,
+        ) { minWidth, maxWidth ->
             Column(
                 Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 6.dp)
+                    .padding(vertical = HOME_APPS_PADDING)
                     .graphicsLayer { alpha = if (editMode) 0.35f else 1f },
             ) {
                 essentialApps.forEach { app ->
@@ -151,12 +154,20 @@ fun HomeGrid(
                         onClick = { if (!editMode) onOpenApp(app.packageName) },
                         color = if (!locked) normal else dimmed,
                         locked = locked,
+                        modifier = Modifier.widthIn(minWidth, maxWidth).padding(horizontal = 4.dp),
                     )
                 }
             }
         }
     }
 }
+
+private val HOME_APPS_PADDING = 6.dp
+
+/** Grid rows that a list of [count] home apps takes. */
+@Composable
+fun homeAppsRows(count: Int): Int =
+    if (count == 0) 0 else ceil((appItemHeight() * count + HOME_APPS_PADDING * 2 + GRID_GAP) / (GRID_CELL_HEIGHT + GRID_GAP)).toInt()
 
 @Composable
 fun Tile(

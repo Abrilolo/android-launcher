@@ -25,7 +25,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.fragment.app.FragmentActivity
 import com.adrian.minimallauncher.SystemWidgets
 import com.adrian.minimallauncher.data.PageKind
+import com.adrian.minimallauncher.data.firstFreeSpot
 import com.adrian.minimallauncher.data.offeredProvider
+import com.adrian.minimallauncher.data.withHomeApps
 import com.adrian.minimallauncher.feature.vault.VaultScreen
 import com.adrian.minimallauncher.feature.vault.unlockVault
 import com.adrian.minimallauncher.ui.components.LocalReactions
@@ -53,6 +55,8 @@ fun LauncherScreen(viewModel: LauncherViewModel) {
     var showVault by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val homeData = HomeData(settings, blockStates, remember(apps) { apps.filter { it.isVault }.map { it.packageName }.toSet() }, viewModel::openApp)
+    // Counts the apps hidden right now too, so the widgets around them stay put when they come back.
+    val homeAppsRows = homeAppsRows(apps.count { it.onHome })
     // What tapping a widget opens. Alarms belong to the phone's clock app.
     val openWidget: (String) -> Unit = { id ->
         when (id) {
@@ -90,7 +94,9 @@ fun LauncherScreen(viewModel: LauncherViewModel) {
                 onAddPage = viewModel::addPage,
                 onDeletePage = viewModel::deletePage,
                 onSetMain = viewModel::setMainPage,
-                onAddWidget = { pageId, widgetId, stackId, size, at ->
+                onAddWidget = { pageId, widgetId, stackId, size, dropped ->
+                    val appsRows = if (homePages.pages.any { it.id == pageId && it.kind == PageKind.APPS }) homeAppsRows else 0
+                    val at = dropped ?: widgetLayouts[pageId].orEmpty().withHomeApps(appsRows).firstFreeSpot(size.w, size.h)
                     if (offeredProvider(widgetId) != null) {
                         // Android asks for permission first; it is placed once it says yes.
                         (context as? FragmentActivity)?.let { activity ->
@@ -126,6 +132,7 @@ fun LauncherScreen(viewModel: LauncherViewModel) {
                     } else {
                         emptyList()
                     },
+                    homeAppsRows = if (page.kind == PageKind.APPS) homeAppsRows else 0,
                     isLocked = { blockStates[it.packageName]?.blocks == true },
                     onOpenApp = viewModel::openApp,
                 )

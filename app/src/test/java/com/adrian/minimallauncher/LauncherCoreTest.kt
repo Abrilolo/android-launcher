@@ -8,7 +8,11 @@ import com.adrian.minimallauncher.data.homeAppsFrom
 import com.adrian.minimallauncher.data.NEW_GROUP_ICON
 import com.adrian.minimallauncher.data.WIDGET_IDS
 import com.adrian.minimallauncher.data.WidgetStackConfig
+import com.adrian.minimallauncher.data.APPS_DEFAULT_LAYOUT
+import com.adrian.minimallauncher.data.firstFreeSpot
 import com.adrian.minimallauncher.data.fits
+import com.adrian.minimallauncher.data.homeAppsRow
+import com.adrian.minimallauncher.data.withHomeApps
 import com.adrian.minimallauncher.data.placed
 import com.adrian.minimallauncher.data.allowedSizes
 import com.adrian.minimallauncher.data.androidWidgetId
@@ -73,6 +77,18 @@ class LauncherCoreTest {
         assertEquals(listOf(0 to 0, 2 to 0, 0 to 2), stacks.map { it.col to it.row })
         assertEquals(GridSize(4, 2), stacks.last().size)
         assertFalse(stacks.fits(1, 1, 2, 2))
+    }
+
+    @Test fun smallWidgetsGoBesideTheHomeApps() {
+        val clock = APPS_DEFAULT_LAYOUT
+        assertEquals(2, clock.homeAppsRow(5))
+        assertEquals(2 to 2, clock.withHomeApps(5).firstFreeSpot(2, 2))
+        // A wide one goes below, and neither moves the apps.
+        assertEquals(0 to 7, clock.withHomeApps(5).firstFreeSpot(4, 2))
+        val beside = clock + WidgetStackConfig("a", listOf("alarms"), col = 2, row = 2, w = 2, h = 2)
+        assertEquals(2, beside.homeAppsRow(5))
+        // One dropped over the apps pushes them below it.
+        assertEquals(4, (clock + WidgetStackConfig("a", listOf("alarms"), col = 0, row = 2, w = 2, h = 2)).homeAppsRow(5))
     }
 
     @Test fun appsStartInTheirGroup() {
